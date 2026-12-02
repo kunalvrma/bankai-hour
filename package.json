@@ -1,0 +1,6 @@
+{
+  "name": "bankai-hour",
+  "private": true,
+  "type": "module",
+  "description": "Unleash your final form, one hour at a time. (No build step; this file only lets `node tests.js` treat .js as ES modules.)"
+}

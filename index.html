@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08080b">
+<meta name="description" content="Unleash your final form, one hour at a time.">
+<title>Bankai Hour</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-screen="home">
+<div class="grain" aria-hidden="true"></div>
+<div id="fx" class="fx" aria-hidden="true"></div>
+
+<div id="shell" class="shell">
+  <header class="bar">
+    <button class="wordmark" data-go="home" aria-label="Bankai Hour, home"><b>Bankai</b><i>Hour</i></button>
+    <nav>
+      <button data-go="history">History</button>
+      <button data-go="settings">Settings</button>
+    </nav>
+  </header>
+
+  <main id="app">
+
+    <!-- Home -->
+    <section id="s-home" class="screen">
+      <p class="tagline">Unleash your final form,<br>one hour at a time.</p>
+      <button id="btn-start" class="btn start" aria-label="Start">
+        <span class="kwrap" aria-hidden="true"><span class="kanji">卍解</span></span>
+        <span class="start-word" id="start-word" aria-hidden="true"></span>
+      </button>
+      <div class="rank">
+        <b class="rank-big" id="h-rank-big" aria-hidden="true">1</b>
+        <div class="rank-txt">
+          <h2 class="disp">Spirit Rank <em id="h-rank">1</em></h2>
+          <div class="blade" id="h-blade"><i></i></div>
+          <small id="h-next"></small>
+        </div>
+      </div>
+      <div class="pair">
+        <div class="cell cut hot">
+          <small>Reiatsu</small>
+          <div class="num disp">
+            <svg class="flame" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0c1 7 8 10 8 19a8 8 0 0 1-16 0c0-4 2-6 3-8 .5 3 2 4 3 4 0-5-1-9 2-15z"/></svg>
+            <span id="h-reiatsu">0</span>
+          </div>
+        </div>
+        <div class="cell cut">
+          <small>Minutes</small>
+          <div class="num disp" id="h-min">0</div>
+          <small id="h-today" class="dim"></small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Context pick -->
+    <section id="s-context" class="screen">
+      <button class="back" data-go="home">&larr; Back</button>
+      <h1 class="screen-title disp"><span>Where are</span><span>you now?</span></h1>
+      <div class="ctxs">
+        <button class="btn ctx" data-ctx="phone"><span class="kwrap" aria-hidden="true"><span class="kanji">掌</span></span><span class="ctx-lab disp">Phone only</span></button>
+        <button class="btn ctx" data-ctx="room"><span class="kwrap" aria-hidden="true"><span class="kanji">室</span></span><span class="ctx-lab disp">Room</span></button>
+        <button class="btn ctx" data-ctx="outside"><span class="kwrap" aria-hidden="true"><span class="kanji">野</span></span><span class="ctx-lab disp">Gym or outside</span></button>
+      </div>
+    </section>
+
+    <!-- Roll -->
+    <section id="s-roll" class="screen">
+      <div class="rowtop">
+        <button class="back" data-go="context">&larr; Back</button>
+        <span id="r-ctx" class="chip"></span>
+      </div>
+      <div id="stage" class="stage" data-state="sealed">
+        <i class="seal-kanji" aria-hidden="true">封</i>
+        <button id="btn-unseal" class="btn unseal" aria-label="Unseal">
+          <span class="kwrap" aria-hidden="true"><span class="kanji">解</span></span>
+          <span class="unseal-word" id="unseal-word" aria-hidden="true"></span>
+        </button>
+        <div id="flick" class="flick" aria-hidden="true"></div>
+        <div class="reveal">
+          <div id="tech" class="tech" aria-live="polite"></div>
+          <p id="tech-desc" class="tech-desc"></p>
+        </div>
+        <i class="ring r1"></i><i class="ring r2"></i><i class="slash"></i>
+      </div>
+      <div id="r-controls" class="r-controls" hidden>
+        <div class="seg" role="group" aria-label="Duration">
+          <button data-dur="30" aria-pressed="true">30 min</button>
+          <button data-dur="60" aria-pressed="false">60 min</button>
+        </div>
+        <button id="btn-reroll" class="btn ghost">Unseal again</button>
+        <button id="btn-accept" class="btn">Accept</button>
+      </div>
+      <div id="r-empty" class="empty" hidden>
+        <p class="empty-note">No Techniques are enabled for this spot. Enable or add one in Settings, then come back.</p>
+        <button class="btn bone" data-go="settings">Open Settings</button>
+      </div>
+    </section>
+
+    <!-- Timer -->
+    <section id="s-timer" class="screen" data-ts="ready">
+      <i class="time-kanji" aria-hidden="true">刻</i>
+      <h2 id="t-name" class="t-name disp"></h2>
+      <p id="t-desc" class="tech-desc"></p>
+      <div id="clock" class="clock disp" role="timer" aria-live="off">30:00</div>
+      <div class="blade big" id="blade"><i></i></div>
+      <small id="t-status" class="status">Ready</small>
+      <div id="t-alert" class="alert cut" role="alert" hidden>Time. Tap Complete, or push on into overtime.</div>
+      <div class="t-controls">
+        <button id="t-start" class="btn big">Start</button>
+        <button id="t-pause" class="btn bone big" hidden>Pause</button>
+        <button id="t-resume" class="btn big" hidden>Resume</button>
+        <div class="t-row">
+          <button id="t-complete" class="btn bone" hidden>Complete</button>
+          <button id="t-skip" class="btn ghost">Skip</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section id="s-history" class="screen">
+      <button class="back" data-go="home">&larr; Back</button>
+      <h1 class="screen-title disp"><span>History</span></h1>
+      <div id="hist-totals"></div>
+      <div id="hist-list"></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="s-settings" class="screen">
+      <button class="back" data-go="home">&larr; Back</button>
+      <h1 class="screen-title disp"><span>Settings</span></h1>
+
+      <h3 class="sec disp">Techniques</h3>
+      <div id="set-acts"></div>
+      <button id="btn-add" class="btn bone">Add Technique</button>
+
+      <h3 class="sec disp">Telegram</h3>
+      <label class="fld"><span>Bot token</span><input id="tg-token" type="password" autocomplete="off" spellcheck="false"></label>
+      <label class="fld"><span>Chat ID</span><input id="tg-chat" type="text" autocomplete="off" spellcheck="false"></label>
+      <button id="btn-tg-save" class="btn ghost">Save credentials</button>
+
+      <h3 class="sec disp">Backup</h3>
+      <p id="bk-last" class="dim"></p>
+      <div class="bk-row">
+        <button id="btn-backup" class="btn">Backup</button>
+        <button id="btn-download" class="btn ghost">Download JSON</button>
+        <button id="btn-restore" class="btn ghost">Restore from file</button>
+      </div>
+      <input id="file-restore" type="file" accept="application/json,.json" hidden>
+      <p id="bk-msg" class="msg" role="status"></p>
+    </section>
+
+  </main>
+</div>
+
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="ui.js"></script>
+</body>
+</html>

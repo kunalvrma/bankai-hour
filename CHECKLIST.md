@@ -1,0 +1,39 @@
+# Manual test checklist (Android Chrome, deployed HTTPS copy)
+
+**Install and offline**
+- [ ] Chrome offers Install; the app opens standalone with the Bankai Hour icon and name.
+- [ ] Airplane mode, force-close, reopen: the app loads and works.
+
+**Core flow**
+- [ ] First run: Settings lists 16 Techniques (6 Phone only, 6 Room, 4 Gym or outside).
+- [ ] Start plays the BANKAI burst, then Context shows three options.
+- [ ] Unseal plays the UNSEAL burst, then a Technique slams in with a one-line description.
+- [ ] Re-roll works once, gives a different Technique, then the button is disabled.
+- [ ] 30/60 toggle changes the clock (30:00 / 60:00) on the Timer screen.
+- [ ] Start, Pause, Resume: the clock freezes while paused and continues after.
+
+**Timer integrity**
+- [ ] Lock the screen for 2 minutes while running, unlock: elapsed time is correct (not frozen, not doubled).
+- [ ] Pause for 2 minutes, Complete: logged minutes exclude the pause.
+- [ ] Swipe the app away mid-session, reopen: the Resume or Discard prompt appears before anything else.
+- [ ] Use a 30 min session (or temporarily edit `plannedMinutes` via a short test build): at zero you get vibration, sound and the in-app message; the session stays open and counts `+overtime`.
+- [ ] Complete logs the right minutes, returns Home, and Minutes, Reiatsu and Spirit Rank update.
+- [ ] Skip asks to confirm, logs as skipped, and adds nothing to Minutes or Reiatsu.
+- [ ] Screen stays awake while running (no dimming).
+
+**Roll logic**
+- [ ] Never the same Technique as your previous session (when 2 or more are enabled).
+- [ ] Disable all Techniques in one context: Unseal shows the empty message and a Settings link.
+- [ ] Do the same Technique several times: it shows up less often than untouched ones.
+
+**History**
+- [ ] Sessions grouped by day with minutes per day; skipped entries are struck through.
+- [ ] Last 30 days shows per-Technique bars.
+
+**Settings and backup**
+- [ ] Add, edit (change context), toggle, delete a Technique; deleted names remain in History.
+- [ ] Save Telegram credentials, then Backup: success message and the `.json` file arrives in the channel.
+- [ ] Backup with wrong token: a clear error, no crash. Offline: a clear network error.
+- [ ] Download JSON saves a file; Restore with it asks for confirmation and then replaces the data.
+- [ ] Restore with a random non-backup JSON: rejected with a reason, data untouched.
+- [ ] Reload after saving credentials: token field is still filled (stored on device only).
