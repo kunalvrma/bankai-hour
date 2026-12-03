@@ -26,9 +26,9 @@
 - Produces from `audio.js`: `preloadBankaiAudio()`, `primeAudio()`, `setSoundEnabled(on)`, `isSoundEnabled()`, `playBankai()`, `playUnseal()`, `playTick()`, `playZeroAlert()`.
 - `timer.js` re-exports `primeAudio` and delegates tone synthesis in `alertUser()` to `playZeroAlert()`.
 
-- [ ] **Step 1: Write `audio.js`** with safe `typeof window` guards, `preloadBankaiAudio()` validating non-HTML `200 OK` responses before storing `ArrayBuffer`, lazy `decodeAudioData` inside `primeAudio()`, synthesized sub-bass + filtered noise + metallic chime for `playBankai()` (layered with `audio/bankai.mp3` buffer if loaded), crystalline sweep for `playUnseal()`, subtle tick for `playTick()`, and 3-note zero alert in `playZeroAlert()`.
-- [ ] **Step 2: Update `timer.js`** to import `primeAudio` and `playZeroAlert` from `./audio.js`, re-export `primeAudio`, and invoke `playZeroAlert()` inside `alertUser()`.
-- [ ] **Step 3: Verify syntax and unit tests** (`node --check audio.js timer.js` and `node tests.js`).
+- [x] **Step 1: Write `audio.js`** with safe `typeof window` guards, `preloadBankaiAudio()` validating non-HTML `200 OK` responses before storing `ArrayBuffer`, boot pre-decode via `OfflineAudioContext` with `primeAudio()` fallback, synthesized sub-bass + filtered noise + metallic chime for `playBankai()` (layered with `audio/bankai.mp3` buffer), crystalline sweep for `playUnseal()`, subtle tick for `playTick()`, and 3-note zero alert in `playZeroAlert()`.
+- [x] **Step 2: Update `timer.js`** to import `primeAudio` and `playZeroAlert` from `./audio.js`, re-export `primeAudio`, and invoke `playZeroAlert()` inside `alertUser()`.
+- [x] **Step 3: Verify syntax and unit tests** (`node --check audio.js timer.js` and `node tests.js`).
 
 ---
 
@@ -41,9 +41,9 @@
 - Produces DOM hooks `#btn-menu`, `#drawer`, `#drawer-backdrop`, `[data-nav="history|settings|howto|about"]`, `#drawer-hist-meta`, `#app-version`, `#s-howto`, `#s-about`, `#about-version`, and `#btn-sound`.
 - Removes all `.back` buttons from `#s-context`, `#s-roll`, `#s-history`, `#s-settings`, and `.bar nav` from `header.bar`.
 
-- [ ] **Step 1: Update `index.html`** with `#btn-menu` in `header.bar`, `#drawer` + `#drawer-backdrop`, emphasized `History` slab + `Settings` / `How to use` / `About` + `v1.2.0` footer, `#btn-sound` switch in `#s-settings`, `#s-howto` and `#s-about` sections, and remove all `.back` buttons.
-- [ ] **Step 2: Update `styles.css`** for `.menu-btn`, left `.bar` alignment, `.drawer` / `.drawer.open` / `.drawer-backdrop` / `.drawer-history` / `.drawer-link` / `.drawer-foot` / `.ver-tag`, `.rowtop` right-alignment, and `.guide-list` / `.about-card` typography inside `360px`.
-- [ ] **Step 3: Check HTML/CSS layout rules** ensure `body[data-screen=timer] .menu-btn` hides cleanly alongside disabled `.wordmark`.
+- [x] **Step 1: Update `index.html`** with `#btn-menu` in `header.bar`, `#drawer` + `#drawer-backdrop`, emphasized `History` slab + `Settings` / `How to use` / `About` + `v1.2.0` footer, `#btn-sound` switch in `#s-settings`, `#s-howto` and `#s-about` sections, and remove all `.back` buttons.
+- [x] **Step 2: Update `styles.css`** for `.menu-btn`, left `.bar` alignment, `.drawer` / `.drawer.open` / `.drawer-backdrop` / `.drawer-history` / `.drawer-link` / `.drawer-foot` / `.ver-tag`, `.rowtop` right-alignment, and `.guide-list` / `.about-card` typography inside `360px`.
+- [x] **Step 3: Check HTML/CSS layout rules** ensure `body[data-screen=timer] .menu-btn` hides cleanly alongside disabled `.wordmark`.
 
 ---
 
@@ -56,9 +56,9 @@
 - Consumes `audio.js` exports; reads/persists `soundEffects` in IndexedDB `settings`.
 - Manages `navDepth`, `drawerOpen`, `activeModalClose`, `history.pushState`/`replaceState`/`popstate`, touch swipe listeners on `#shell`/`#drawer`, and `APP_VERSION = 'v1.2.0'`.
 
-- [ ] **Step 1: Update `ui.js`** with `APP_VERSION`, `drawer` open/close + swipe tracking (`x >= 20px` edge-safe threshold), `[data-nav]` routing, `History API` `pushState`/`replaceState`/`popstate` handling (including active `Timer` lock, `Ready` → `Roll`, `Roll` → `Context` with `rollGen++`, modal/drawer close first, and `history.go(-navDepth)` unwind in `closeOut()`).
-- [ ] **Step 2: Wire audio & settings** in `ui.js`: `preloadBankaiAudio()` and `soundEffects` setting load in `boot()`, `playBankai()` on `#btn-start`, `playUnseal()` on `#btn-unseal`, `playTick()`/`playUnseal()` on `#btn-reroll`, `#btn-sound` switch handler in `renderSettings()`, and `fitTitle()` across `#s-howto` and `#s-about`.
-- [ ] **Step 3: Update `sw.js`** to include `'audio.js'` in `SHELL`, guard `res.status === 200` on runtime cache writes, and bump `CACHE` to `'bankai-hour-v3'`.
+- [x] **Step 1: Update `ui.js`** with `APP_VERSION`, `drawer` open/close + swipe tracking (`x >= 20px` edge-safe threshold), `[data-nav]` routing, `History API` `pushState`/`replaceState`/`popstate` handling (including active `Timer` lock, `Ready` → `Roll`, `Roll` → `Context` with `rollGen++`, modal/drawer close first, and `history.go(-navDepth)` unwind in `closeOut()`).
+- [x] **Step 2: Wire audio & settings** in `ui.js`: `preloadBankaiAudio()` and `soundEffects` setting load in `boot()`, `playBankai()` on `#btn-start`, `playUnseal()` on `#btn-unseal`, `playTick()`/`playUnseal()` on `#btn-reroll`, `#btn-sound` switch handler in `renderSettings()`, and `fitTitle()` across `#s-howto` and `#s-about`.
+- [x] **Step 3: Update `sw.js`** to include `'audio.js'` and `'audio/bankai.mp3'` in `SHELL`, guard `res.status === 200` on runtime cache writes, and bump `CACHE` to `'bankai-hour-v5'`.
 
 ---
 
@@ -67,6 +67,6 @@
 - Modify: `README.md`
 - Modify: `CHECKLIST.md`
 
-- [ ] **Step 1: Update `README.md` & `CHECKLIST.md`** with sidebar/History/How-to/About, Android Back gesture, `audio.js` + optional `audio/bankai.mp3`, and `v3` cache notes.
-- [ ] **Step 2: Run checks** (`node tests.js`, `node --check` on all `.js` files) and write/run headless Chromium `360×800` verification script testing swipe open/close, zero `.back` buttons, `popstate` back behavior (drawer, modal, Context, Roll, Timer Ready vs Timer Running lock, post-Complete unwind), `How to use`/`About`/version tag, audio spy on `BANKAI`/`UNSEAL`/mute/404-fallback, and `360px` layout fit across every screen.
-- [ ] **Step 3: Commit & push** to `origin/main` and verify GitHub Pages `"built"` status.
+- [x] **Step 1: Update `README.md` & `CHECKLIST.md`** with sidebar/History/How-to/About, Android Back gesture, DM + channel Telegram setup, `audio.js` + bundled `audio/bankai.mp3`, and `v5` cache notes.
+- [x] **Step 2: Run checks** (`node tests.js`, `node --check` on all `.js` files) and write/run headless Chromium `360×800` verification script testing swipe open/close, zero `.back` buttons, `popstate` back behavior (drawer, modal, Context, Roll, Timer Ready vs Timer Running lock, post-Complete unwind), `How to use`/`About`/version tag, first-tap `bankai.mp3` decode + FX/mute checks, `SHELL` pre-cache, and `360px` layout fit across every screen.
+- [x] **Step 3: Commit & push** to `origin/main` and verify GitHub Pages `"built"` status.

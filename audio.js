@@ -1,4 +1,4 @@
-// audio.js — hybrid FX + optional voice clip (./audio/bankai.mp3). Zero external dependencies.
+// audio.js — hybrid FX + ./audio/bankai.mp3 voice clip, pre-decoded on boot. Zero external dependencies.
 const BANKAI_CLIP = './audio/bankai.mp3';
 
 let ac = null;

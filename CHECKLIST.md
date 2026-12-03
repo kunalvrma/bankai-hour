@@ -2,12 +2,12 @@
 
 **Install and offline**
 - [ ] Chrome offers Install; the app opens standalone with the Bankai Hour icon and name.
-- [ ] Airplane mode, force-close, reopen: the app loads and works.
+- [ ] Airplane mode, force-close, reopen: the app loads, plays `audio/bankai.mp3` + explosion FX, and runs offline.
 
 **Navigation, sidebar & audio**
-- [ ] Swipe right on screen (or tap menu icon) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and the version tag; swipe left or tap outside closes it.
-- [ ] Android Back gesture closes the sidebar/modal first, returns cleanly across `Context`, `Roll`, `History`, `Settings`, `How to use`, `About`, and `Timer (Ready)`, and locks active `Running`/`Paused` timers with a toast.
-- [ ] Tapping **Start** plays the `BANKAI` explosion audio simultaneously with the flash; muting **Sound effects** in Settings silences explosion FX while keeping zero-timer alerts active.
+- [ ] Swipe right across the screen (`>= 20px` from left edge, or tap **☰**) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and `v1.2.0`; swipe left, tap outside, or press Back closes it without breaking left-edge Android Back.
+- [ ] Android Back gesture closes the sidebar/modal first, returns cleanly across `Context`, `Roll`, `History`, `Settings`, `How to use`, `About`, and `Timer (Ready)`, and locks active `Running`/`Paused` timers with `"Tap Complete or Skip to finish."`.
+- [ ] Very first **Start** tap plays `audio/bankai.mp3` simultaneously with the synthesized explosion and flash; muting **Bankai & Unseal FX** under **Settings → Audio** silences explosion/UI FX while keeping zero-timer alerts active.
 
 **Core flow**
 - [ ] First run: Settings lists 16 Techniques (6 Phone only, 6 Room, 4 Gym or outside).
@@ -37,7 +37,7 @@
 
 **Settings and backup**
 - [ ] Add, edit (change context), toggle, delete a Technique; deleted names remain in History.
-- [ ] Save Telegram credentials, then Backup: success message and the `.json` file arrives in the channel.
+- [ ] Save Telegram token and numeric Chat ID, then **Backup**: success message and `.json` file arrives in your bot DM or channel.
 - [ ] Backup with wrong token: a clear error, no crash. Offline: a clear network error.
 - [ ] Download JSON saves a file; Restore with it asks for confirmation and then replaces the data.
 - [ ] Restore with a random non-backup JSON: rejected with a reason, data untouched.

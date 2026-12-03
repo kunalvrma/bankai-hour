@@ -131,8 +131,8 @@
 
       <h3 class="sec disp">Audio</h3>
       <div class="arow">
-        <button id="btn-sound" class="sw" role="switch" aria-checked="true" aria-label="Sound effects"></button>
-        <div class="ainfo"><b>Bankai &amp; Unseal FX</b><small>Plays audio/bankai.mp3 (if added) plus synthesized blade FX. Zero-timer alert stays active.</small></div>
+        <button id="btn-sound" class="sw" role="switch" aria-checked="true" aria-label="Bankai and Unseal sound effects"></button>
+        <div class="ainfo"><b>Bankai &amp; Unseal FX</b><small>Plays the Bankai voice clip plus synthesized blade FX. Zero-timer alert stays active.</small></div>
       </div>
 
       <h3 class="sec disp">Techniques</h3>
@@ -140,8 +140,8 @@
       <button id="btn-add" class="btn bone">Add Technique</button>
 
       <h3 class="sec disp">Telegram</h3>
-      <label class="fld"><span>Bot token</span><input id="tg-token" type="password" autocomplete="off" spellcheck="false"></label>
-      <label class="fld"><span>Chat ID</span><input id="tg-chat" type="text" autocomplete="off" spellcheck="false"></label>
+      <label class="fld"><span>Bot token</span><input id="tg-token" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:ABC..."></label>
+      <label class="fld"><span>Chat ID</span><input id="tg-chat" type="text" autocomplete="off" spellcheck="false" placeholder="Numeric ID only (e.g. 123456789)"></label>
       <button id="btn-tg-save" class="btn ghost">Save credentials</button>
 
       <h3 class="sec disp">Backup</h3>
@@ -177,7 +177,7 @@
         <article class="gcard cut">
           <small class="gstep">04 / NAVIGATE</small>
           <h3 class="disp">Swipe &amp; Back gesture</h3>
-          <p>Swipe right anywhere on screen (or tap the menu icon) for <b>History</b>, <b>Settings</b>, and backups. Use Android Back to step back cleanly; active timers stay protected.</p>
+          <p>Swipe right across the screen (or tap ☰) for <b>History</b>, <b>Settings</b>, audio &amp; backups. Android Back steps back cleanly; running or paused timers stay locked until finished.</p>
         </article>
       </div>
     </section>
@@ -191,7 +191,7 @@
         <p>All Techniques, session segments, and optional Telegram credentials live strictly in <b>IndexedDB</b> (<code>bankaihour</code>) on your device—no backend, no accounts, no trackers.</p>
         <div class="about-meta">
           <span id="about-version" class="ver-tag">v1.2.0</span>
-          <small>Drop <code>audio/bankai.mp3</code> to customize explosion audio.</small>
+          <small>Built-in <code>audio/bankai.mp3</code> voice clip + Web Audio FX, cached offline.</small>
         </div>
       </div>
     </section>

@@ -5,10 +5,10 @@ Upgrade the shipped `Bankai Hour` PWA with four tightly scoped UX and audio enha
 1. **Swipeable left sidebar drawer** containing an emphasized **History** entry, relocated **Settings**, **How to use**, **About**, and a **version tag** (`v1.2.0`).
 2. **Cleaner top bar** containing only the `☰` menu trigger and `Bankai Hour` wordmark.
 3. **Android system Back-gesture navigation** (`History API` + `popstate`) replacing all inline `← Back` buttons.
-4. **Hybrid audio subsystem (`audio.js`)** playing an optional preloaded voice clip (`audio/bankai.mp3`) layered with / falling back to synthesized Web Audio explosion & blade FX simultaneously with `BANKAI` and `UNSEAL` bursts, plus a `Sound effects` toggle in Settings.
+4. **Hybrid audio subsystem (`audio.js`)** playing the bundled `audio/bankai.mp3` voice clip (pre-decoded at boot) layered with synthesized Web Audio explosion & blade FX simultaneously with `BANKAI` and `UNSEAL` bursts, plus a **Bankai & Unseal FX** (`#btn-sound`) toggle in Settings.
 
 ## Architecture & Boundaries
-- **`audio.js`** *(new)*: Owns `AudioContext` lifecycle, optional `audio/bankai.mp3` `ArrayBuffer` preload + lazy `decodeAudioData`, `playBankai()`, `playUnseal()`, `playTick()`, `playZeroAlert()`, and `soundEnabled` state. Guards non-audio/404 HTML responses on preload so missing clips fail silently.
+- **`audio.js`** *(new)*: Owns `AudioContext` lifecycle, `./audio/bankai.mp3` `ArrayBuffer` preload and `OfflineAudioContext` decode on boot (with lazy `AudioContext` fallback in `primeAudio()`), `playBankai()`, `playUnseal()`, `playTick()`, `playZeroAlert()`, and `soundEnabled` state. Guards non-audio/404 HTML responses on preload so missing clips fail silently.
 - **`timer.js`**: Keeps timestamp-segment timing, Wake Lock (`keepAwake`), and `alertUser()` vibration, delegating `primeAudio` / `playZeroAlert` to `audio.js` while preserving existing exported symbols.
 - **`index.html` & `styles.css`**:
   - Top bar (`header.bar`) holds `#btn-menu` (`☰`) + `.wordmark`.
@@ -22,8 +22,8 @@ Upgrade the shipped `Bankai Hour` PWA with four tightly scoped UX and audio enha
     - `History`, `Settings`, `How to use`, `About`, `Context` → `Home`; `Roll` → `Context` (cancelling in-flight `unseal()` via `rollGen++`); `Timer (Ready)` → `Roll`.
     - `Timer (Running/Paused)` re-arms a guard state on `popstate` and shows `"Tap Complete or Skip to finish."`.
     - Completing or skipping a session unwinds `history.go(-navDepth)` back to `Home (depth 0)` so subsequent Back on `Home` cleanly exits/minimizes the PWA.
-- **`sw.js`**: Adds `audio.js` to `SHELL`, bumps `CACHE` to `'bankai-hour-v3'`, and restricts runtime caching to `res.status === 200` (so optional `audio/bankai.mp3` caches automatically once added, while `206` partial media responses never fail `Cache.put()`).
+- **`sw.js`**: Includes `audio.js` and `audio/bankai.mp3` in `SHELL`, sets `CACHE` to `'bankai-hour-v5'`, and restricts runtime caching to `res.status === 200` (so partial `206` media responses never fail `Cache.put()`).
 
 ## Verification
 - `node tests.js` (`22/22`) + `node --check` on all `.js` files.
-- Headless Chromium (`360×800`) verification covering: zero `.back` buttons, swipe/button drawer open & close, `History` emphasis, `How to use` & `About` + version tag, Settings `Sound effects` persistence, `popstate` Back routing across every screen (including `Timer Ready` vs `Timer Running` lock and post-Complete depth unwind), Web Audio spy checks on `BANKAI`/`UNSEAL`/mute/404-fallback, and `<= 360px` layout bounds.
+- Headless Chromium (`360×800`) verification covering: zero `.back` buttons, swipe/button drawer open & close, `History` emphasis, `How to use` & `About` + version tag, Settings `Bankai & Unseal FX` persistence, `popstate` Back routing across every screen (including `Timer Ready` vs `Timer Running` lock and post-Complete depth unwind), Web Audio verification on first-tap `audio/bankai.mp3` + `BANKAI`/`UNSEAL`/mute, `SHELL` pre-caching, and `<= 360px` layout bounds.
