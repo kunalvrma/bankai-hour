@@ -108,6 +108,7 @@ export function alertUser() {
   try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]); } catch { /* ignore */ }
   if (!ac) return;
   try {
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
     const t = ac.currentTime;
     [0, 0.32, 0.64].forEach((d, i) => {
       const o = ac.createOscillator(), g = ac.createGain();

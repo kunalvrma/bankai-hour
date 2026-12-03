@@ -58,6 +58,8 @@ let tickId = null;
 let alerted = false;
 let busy = false;      // unseal animation in flight
 let opBusy = false;    // a timer action is in flight
+let rollGen = 0;
+let lastClockKey = '';
 
 async function load() {
   [activities, sessions] = await Promise.all([getAll('activities'), getAll('sessions')]);
@@ -66,14 +68,22 @@ async function load() {
 /* ---------- navigation ---------- */
 const RENDER = { home: renderHome, history: renderHistory, settings: renderSettings };
 function go(name) {
+  if (name !== 'roll') rollGen++;
+  const inTimer = name === 'timer';
+  $$('.bar button').forEach(b => { b.disabled = inTimer; });
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
   document.body.dataset.screen = name;
   $('#app').scrollTop = 0;
   if (RENDER[name]) RENDER[name]();
+  fitTitle();
+  if (name === 'home') fitStart();
+  if (name === 'context') fitCtx();
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go]');
-  if (t) go(t.dataset.go);
+  if (!t) return;
+  if (document.body.dataset.screen === 'timer' && t.closest('.bar')) return;
+  go(t.dataset.go);
 });
 
 /* ---------- dialogs ---------- */
@@ -86,6 +96,7 @@ function dialog(html) {
       const b = e.target.closest('[data-r]');
       if (!b) return;
       const r = b.dataset.r;
+      if (r === 'resume') primeAudio();
       if (r === 'save') {
         const bad = $$('[required]', m).find(el => !el.value.trim());
         if (bad) { bad.classList.add('bad'); bad.focus(); return; }
@@ -132,13 +143,90 @@ $('#btn-start').onclick = async () => {
   if (await getOpenSession()) return checkOpenSession();
   primeAudio();
   burst('BANKAI');
-  setTimeout(() => go('context'), reduced ? 0 : 480); // swap hides under the flash
+  setTimeout(() => { if (document.body.dataset.screen === 'home') go('context'); }, reduced ? 0 : 480); // swap hides under the flash
 };
+
+/* ---------- responsive typography fit ---------- */
+function fitTitle() {
+  const t = $('.screen.on .screen-title');
+  if (!t || !t.clientWidth) return;
+  t.style.fontSize = '';
+  const limit = t.getBoundingClientRect().right - 2;
+  const fits = () => [...t.children].every(s => s.getBoundingClientRect().right <= limit) && t.scrollWidth <= t.clientWidth + 1;
+  for (let fs = 25; fs >= 12 && !fits(); fs -= 0.5) t.style.fontSize = `calc(var(--u)*${fs})`;
+}
+
+function fitStart() {
+  const sw = $('#start-word'), app = $('#app');
+  if (!sw || !app.clientWidth) return;
+  sw.style.transform = '';
+  const r = sw.getBoundingClientRect(), limit = app.getBoundingClientRect().right - 4;
+  if (r.right > limit && r.width > 0) {
+    const scale = Math.max(0.5, (limit - r.left) / r.width);
+    sw.style.transformOrigin = 'left bottom';
+    sw.style.transform = `skewX(-8deg) scale(${scale.toFixed(3)})`;
+  }
+}
+
+function fitCtx() {
+  $$('.ctx').forEach(b => {
+    const lab = b.querySelector('.ctx-lab');
+    if (!lab || !b.clientWidth) return;
+    lab.style.fontSize = '';
+    const limit = b.getBoundingClientRect().right - 8;
+    for (let fs = 17; fs >= 9 && lab.getBoundingClientRect().right > limit; fs -= 0.5) {
+      lab.style.fontSize = `calc(var(--u)*${fs})`;
+    }
+  });
+}
+
+function fitTech(name) {
+  const t = $('#tech'), stage = $('#stage'), rev = t.parentElement;
+  const maxW = rev.clientWidth - 14;
+  if (maxW <= 0) return;
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const longest = Math.max(1, ...words.map(w => w.length));
+  t.classList.toggle('inline', words.length >= 6);
+  t.classList.remove('wrap');
+  t.classList.add('measuring');
+  const stageRight = stage.getBoundingClientRect().right - 2;
+  const maxH = Math.max(180, $('#app').clientHeight - 280);
+  const fits = () => t.getBoundingClientRect().right <= stageRight && t.scrollWidth <= maxW + 1 && rev.offsetHeight <= maxH;
+  let fs = words.length >= 6 ? 15 : Math.min(25, Math.max(9, 86 / (longest * 0.5)));
+  for (; fs >= 5.5; fs -= 0.5) {
+    t.style.setProperty('--fs', fs.toFixed(1));
+    if (fits()) break;
+  }
+  if (!fits()) {
+    t.classList.add('wrap');
+    for (fs = Math.min(12, Math.max(fs + 3, 7)); fs >= 5.5; fs -= 0.5) {
+      t.style.setProperty('--fs', fs.toFixed(1));
+      if (fits()) break;
+    }
+  }
+  t.classList.remove('measuring');
+  void t.offsetWidth;
+}
+
+function fitClock(over, text) {
+  const key = `${text.length}:${over ? 1 : 0}`;
+  if (key === lastClockKey) return;
+  const box = $('#s-timer');
+  if (!box.clientWidth) return;
+  lastClockKey = key;
+  const el = $('#clock');
+  const limit = box.getBoundingClientRect().right - 2;
+  for (let fs = over ? 35 : 43; fs >= 14; fs -= 1) {
+    el.style.setProperty('--cfs', fs.toFixed(1));
+    if (el.getBoundingClientRect().right <= limit && el.scrollWidth <= box.clientWidth) break;
+  }
+}
 
 /* ---------- context + roll ---------- */
 $$('.ctx').forEach(b => { b.onclick = () => openRoll(b.dataset.ctx); });
 
 function openRoll(context) {
+  rollGen++;
   draft = { context, first: null, current: null, rerollUsed: false, planned: 30 };
   busy = false;
   const empty = candidatePool(activities, sessions, context).length === 0;
@@ -168,14 +256,11 @@ function updateReroll() {
 function reveal(pick) {
   draft.current = pick;
   if (!draft.first) draft.first = pick;
-  const words = pick.name.trim().split(/\s+/);
-  const longest = Math.max(...words.map(w => w.length));
-  const fs = Math.max(9, Math.min(25, 86 / (longest * 0.5)));
   const t = $('#tech');
-  t.style.setProperty('--fs', fs.toFixed(1));
   t.innerHTML = splitWords(pick.name);
   $('#tech-desc').textContent = pick.description;
   $('#stage').dataset.state = 'revealed';
+  fitTech(pick.name);
   retrigger($('#stage'), 'boom');
   $('#r-controls').hidden = false;
   updateReroll();
@@ -188,6 +273,7 @@ async function unseal(isReroll) {
     excludeIds: isReroll ? [draft.first.id] : [],
   });
   if (!pick) { toast('No other Technique to unseal here.'); return; }
+  const gen = rollGen;
   busy = true;
   primeAudio();
   try {
@@ -196,6 +282,7 @@ async function unseal(isReroll) {
     } else if (!isReroll) {
       burst('UNSEAL');          // letters slam under a flash; Technique lands as it clears
       await sleep(470);
+      if (gen !== rollGen || !draft) return;
       reveal(pick);
     } else {
       // re-roll: short flicker through the pool, accelerating, then the slam
@@ -206,13 +293,14 @@ async function unseal(isReroll) {
       for (let k = 0; k < 6; k++) {
         fl.textContent = names[(Math.random() * names.length) | 0];
         await sleep(delay);
+        if (gen !== rollGen || !draft) return;
         delay = Math.max(40, delay * 0.76);
       }
       quake();
       reveal(pick);
     }
   } finally {
-    busy = false;
+    if (gen === rollGen) busy = false;
   }
 }
 
@@ -244,8 +332,10 @@ function renderClock() {
   const el = active ? elapsedMs(active.segments) : 0;
   const rem = plan - el;
   const over = rem < 0;
-  $('#clock').textContent = (over ? '+' : '') + formatClock(over ? Math.floor(-rem / 1000) : Math.ceil(rem / 1000));
+  const text = (over ? '+' : '') + formatClock(over ? Math.floor(-rem / 1000) : Math.ceil(rem / 1000));
+  $('#clock').textContent = text;
   $('#s-timer').classList.toggle('over', over);
+  fitClock(over, text);
   $('#blade').style.setProperty('--p', Math.min(1, el / plan).toFixed(4));
   if (over) $('#t-status').textContent = active.status === 'paused' ? 'Paused, overtime' : 'Overtime';
   // The timer reaching zero never completes the session: it alerts and stays open.
@@ -270,6 +360,7 @@ function showTimer(session) {
   $('#t-alert').hidden = !overdue;
   setTs(session ? session.status : 'ready');
   go('timer');
+  lastClockKey = '';
   renderClock();
   if (session && session.status === 'running') { keepAwake(true); startTick(); }
 }
@@ -339,6 +430,7 @@ async function checkOpenSession() {
     <p><b>${esc(open.activityName)}</b> is still ${open.status}, with ${formatClock(secs)} on the clock. Time while the app was closed counts if it was running.</p>
     <div class="dlg-row"><button class="btn ghost" data-r="discard">Discard</button><button class="btn" data-r="resume">Resume</button></div>`);
   if (r === 'discard') { await discardSession(open.id); await load(); go('home'); return; }
+  primeAudio();
   showTimer(open);
 }
 
@@ -458,6 +550,15 @@ $('#file-restore').onchange = async e => {
     await checkOpenSession();
   } catch (err) { msg(err.message, true); }
 };
+
+window.addEventListener('resize', () => {
+  const scr = document.body.dataset.screen;
+  fitTitle();
+  if (scr === 'home') fitStart();
+  else if (scr === 'context') fitCtx();
+  else if (scr === 'roll' && $('#stage').dataset.state === 'revealed' && draft?.current) fitTech(draft.current.name);
+  else if (scr === 'timer') { lastClockKey = ''; renderClock(); }
+});
 
 /* ---------- boot ---------- */
 async function boot() {
