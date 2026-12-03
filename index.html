@@ -17,11 +17,10 @@
 
 <div id="shell" class="shell">
   <header class="bar">
+    <button id="btn-menu" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="drawer">
+      <span aria-hidden="true"></span>
+    </button>
     <button class="wordmark" data-go="home" aria-label="Bankai Hour, home"><b>Bankai</b><i>Hour</i></button>
-    <nav>
-      <button data-go="history">History</button>
-      <button data-go="settings">Settings</button>
-    </nav>
   </header>
 
   <main id="app">
@@ -59,7 +58,6 @@
 
     <!-- Context pick -->
     <section id="s-context" class="screen">
-      <button class="back" data-go="home">&larr; Back</button>
       <h1 class="screen-title disp"><span>Where are</span><span>you now?</span></h1>
       <div class="ctxs">
         <button class="btn ctx" data-ctx="phone"><span class="kwrap" aria-hidden="true"><span class="kanji">掌</span></span><span class="ctx-lab disp">Phone only</span></button>
@@ -71,7 +69,6 @@
     <!-- Roll -->
     <section id="s-roll" class="screen">
       <div class="rowtop">
-        <button class="back" data-go="context">&larr; Back</button>
         <span id="r-ctx" class="chip"></span>
       </div>
       <div id="stage" class="stage" data-state="sealed">
@@ -123,7 +120,6 @@
 
     <!-- History -->
     <section id="s-history" class="screen">
-      <button class="back" data-go="home">&larr; Back</button>
       <h1 class="screen-title disp"><span>History</span></h1>
       <div id="hist-totals"></div>
       <div id="hist-list"></div>
@@ -131,8 +127,13 @@
 
     <!-- Settings -->
     <section id="s-settings" class="screen">
-      <button class="back" data-go="home">&larr; Back</button>
       <h1 class="screen-title disp"><span>Settings</span></h1>
+
+      <h3 class="sec disp">Audio</h3>
+      <div class="arow">
+        <button id="btn-sound" class="sw" role="switch" aria-checked="true" aria-label="Sound effects"></button>
+        <div class="ainfo"><b>Bankai &amp; Unseal FX</b><small>Plays audio/bankai.mp3 (if added) plus synthesized blade FX. Zero-timer alert stays active.</small></div>
+      </div>
 
       <h3 class="sec disp">Techniques</h3>
       <div id="set-acts"></div>
@@ -154,8 +155,73 @@
       <p id="bk-msg" class="msg" role="status"></p>
     </section>
 
+    <!-- How to use -->
+    <section id="s-howto" class="screen">
+      <h1 class="screen-title disp"><span>How to</span><span>use</span></h1>
+      <div class="guide-list">
+        <article class="gcard cut">
+          <small class="gstep">01 / IGNITE</small>
+          <h3 class="disp">Start &amp; pick ground</h3>
+          <p>Tap <b>Start</b> when boredom hits. Choose <b>Phone only</b>, <b>Room</b>, or <b>Gym or outside</b>.</p>
+        </article>
+        <article class="gcard cut">
+          <small class="gstep">02 / RELEASE</small>
+          <h3 class="disp">Unseal a Technique</h3>
+          <p>Tap <b>Unseal</b>. Weighted toward what you trained least in the last 14 days, skipping your last session. One re-roll per session.</p>
+        </article>
+        <article class="gcard cut">
+          <small class="gstep">03 / TRAIN</small>
+          <h3 class="disp">Lock in on timestamps</h3>
+          <p>Choose 30 or 60 min, <b>Accept</b>, and <b>Start</b>. Elapsed time uses segment timestamps, never ticks. Zero alerts without auto-ending and counts <b>+overtime</b> until <b>Complete</b> or <b>Skip</b>.</p>
+        </article>
+        <article class="gcard cut">
+          <small class="gstep">04 / NAVIGATE</small>
+          <h3 class="disp">Swipe &amp; Back gesture</h3>
+          <p>Swipe right anywhere on screen (or tap the menu icon) for <b>History</b>, <b>Settings</b>, and backups. Use Android Back to step back cleanly; active timers stay protected.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- About -->
+    <section id="s-about" class="screen">
+      <h1 class="screen-title disp"><span>About</span></h1>
+      <div class="about-card cut">
+        <p class="tagline">Unleash your final form,<br>one hour at a time.</p>
+        <p>Bankai Hour is a single-user, offline-first training launcher built to beat boredom paralysis: less friction than opening a feed, zero choice fatigue.</p>
+        <p>All Techniques, session segments, and optional Telegram credentials live strictly in <b>IndexedDB</b> (<code>bankaihour</code>) on your device—no backend, no accounts, no trackers.</p>
+        <div class="about-meta">
+          <span id="about-version" class="ver-tag">v1.2.0</span>
+          <small>Drop <code>audio/bankai.mp3</code> to customize explosion audio.</small>
+        </div>
+      </div>
+    </section>
+
   </main>
 </div>
+
+<div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+<aside id="drawer" class="drawer" aria-label="Menu" aria-hidden="true">
+  <div class="drawer-head">
+    <button class="wordmark" data-nav="home" aria-label="Go home"><b>Bankai</b><i>Hour</i></button>
+    <small>Spirit Vault</small>
+  </div>
+  <nav class="drawer-nav">
+    <button class="btn drawer-history" data-nav="history">
+      <span class="kwrap" aria-hidden="true"><span class="kanji">録</span></span>
+      <span class="dh-inner">
+        <span class="disp">History</span>
+        <small id="drawer-hist-meta">Training archive</small>
+      </span>
+    </button>
+    <button class="drawer-link" data-nav="settings"><span class="disp">Settings</span><small>Techniques, audio &amp; Telegram</small></button>
+    <button class="drawer-link" data-nav="howto"><span class="disp">How to use</span><small>Flow, weighting &amp; controls</small></button>
+    <button class="drawer-link" data-nav="about"><span class="disp">About</span><small>Architecture &amp; privacy</small></button>
+  </nav>
+  <footer class="drawer-foot">
+    <span id="app-version" class="ver-tag">v1.2.0</span>
+    <small>Offline-first PWA</small>
+  </footer>
+</aside>
 
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

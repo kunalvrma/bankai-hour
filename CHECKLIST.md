@@ -4,6 +4,11 @@
 - [ ] Chrome offers Install; the app opens standalone with the Bankai Hour icon and name.
 - [ ] Airplane mode, force-close, reopen: the app loads and works.
 
+**Navigation, sidebar & audio**
+- [ ] Swipe right on screen (or tap menu icon) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and the version tag; swipe left or tap outside closes it.
+- [ ] Android Back gesture closes the sidebar/modal first, returns cleanly across `Context`, `Roll`, `History`, `Settings`, `How to use`, `About`, and `Timer (Ready)`, and locks active `Running`/`Paused` timers with a toast.
+- [ ] Tapping **Start** plays the `BANKAI` explosion audio simultaneously with the flash; muting **Sound effects** in Settings silences explosion FX while keeping zero-timer alerts active.
+
 **Core flow**
 - [ ] First run: Settings lists 16 Techniques (6 Phone only, 6 Room, 4 Gym or outside).
 - [ ] Start plays the BANKAI burst, then Context shows three options.

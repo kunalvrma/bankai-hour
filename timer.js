@@ -1,6 +1,9 @@
 // timer.js — timestamp-based timing. Nothing here counts seconds: elapsed time is
 // always derived from stored segment timestamps, so throttling/freezing is harmless.
 import { getAll, put, del, uuid } from './db.js';
+import { primeAudio, playZeroAlert } from './audio.js';
+
+export { primeAudio };
 
 export const elapsedMs = (segments, now = Date.now()) =>
   segments.reduce((sum, g) => sum + Math.max(0, (g.end ?? now) - g.start), 0);
@@ -97,29 +100,7 @@ if (typeof document !== 'undefined') {
 }
 
 // ---- Alert: vibration + sound (in-app message is handled by ui.js) ----
-let ac = null;
-export function primeAudio() { // call from a tap so mobile browsers allow sound later
-  try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
-  } catch { /* no audio */ }
-}
 export function alertUser() {
   try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]); } catch { /* ignore */ }
-  if (!ac) return;
-  try {
-    if (ac.state === 'suspended') ac.resume().catch(() => {});
-    const t = ac.currentTime;
-    [0, 0.32, 0.64].forEach((d, i) => {
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'square';
-      o.frequency.value = i === 2 ? 880 : 587;
-      g.gain.setValueAtTime(0.0001, t + d);
-      g.gain.exponentialRampToValueAtTime(0.25, t + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.26);
-      o.connect(g).connect(ac.destination);
-      o.start(t + d);
-      o.stop(t + d + 0.3);
-    });
-  } catch { /* ignore */ }
+  playZeroAlert();
 }

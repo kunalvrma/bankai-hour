@@ -1,8 +1,8 @@
 // sw.js — caches the app shell for offline use. Bump CACHE when you ship changes.
-const CACHE = 'bankai-hour-v2';
+const CACHE = 'bankai-hour-v3';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'ui.js', 'db.js', 'roll.js', 'timer.js', 'stats.js', 'backup.js',
+  'ui.js', 'db.js', 'roll.js', 'timer.js', 'audio.js', 'stats.js', 'backup.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
 ];
 
@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then(hit => {
       const net = fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+        if (res.status === 200) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
       }).catch(() => hit || (req.mode === 'navigate' ? caches.match('./') : undefined));
       return hit || net;

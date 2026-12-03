@@ -43,6 +43,8 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 ## How it behaves
 
+- **Navigation & gesture back:** Swipe right anywhere on screen (or tap the top-left menu icon) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the app version. Android's Back gesture steps back through overlays and screens cleanly instead of closing the app (active running/paused timers stay protected until **Complete** or **Skip**).
+- **Audio:** `audio.js` plays synthesized Web Audio impact/blade FX on **BANKAI** and **UNSEAL** bursts. To play a custom voice/explosion clip simultaneously with the **BANKAI** burst, place an MP3 file at `audio/bankai.mp3` (automatically runtime-cached offline on first load). Toggle FX in **Settings → Audio**.
 - **Timer:** stores timestamps, never counts ticks. Pause closes a segment, Resume opens one, elapsed = sum of segments. Closing or reloading mid-session restores it; you get a Resume or Discard prompt first. Hitting zero fires vibration, sound and an in-app message, but does **not** complete the session. Keep going and it counts overtime; tap **Complete** or **Skip** to end it. The screen wake lock is held while running, where supported.
 - **Unseal:** picks within your context, skips the last session's Technique, weights by `1 / (1 + minutes_last_14_days / 30)` (completed minutes only). One re-roll per session, never the same as the first.
 - **Spirit Rank** = `floor(sqrt(totalMinutes / 30)) + 1`. **Reiatsu** = consecutive local days with a completed session (alive until the end of a day with none; skips neither count nor break it by themselves).
@@ -52,8 +54,9 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 | File | Role |
 |---|---|
-| `index.html`, `styles.css` | Shell, screens, theme |
-| `ui.js` | Entry module: screens, flow, animations |
+| `index.html`, `styles.css` | Shell, screens, sidebar drawer, theme |
+| `ui.js` | Entry module: screens, swipe drawer, Back routing, animations |
+| `audio.js` | Hybrid FX + optional `audio/bankai.mp3` preloader & synthesis |
 | `db.js` | IndexedDB wrapper + seed data |
 | `roll.js` | Technique selection and weighting |
 | `timer.js` | Segment timing, session lifecycle, wake lock, alert |

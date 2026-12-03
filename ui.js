@@ -4,10 +4,16 @@ import { openDB, getAll, put, del, getSetting, setSetting, seedIfEmpty, uuid } f
 import { rollActivity, candidatePool } from './roll.js';
 import {
   createSession, pauseSession, resumeSession, finishSession, logSkipped, getOpenSession,
-  discardSession, elapsedMs, formatClock, keepAwake, primeAudio, alertUser,
+  discardSession, elapsedMs, formatClock, keepAwake, alertUser,
 } from './timer.js';
+import {
+  preloadBankaiAudio, primeAudio, setSoundEnabled, isSoundEnabled,
+  playBankai, playUnseal, playTick,
+} from './audio.js';
 import { totalMinutes, todayMinutes, streak, levelInfo, groupByDay, perActivity, dayKey } from './stats.js';
 import { sendToTelegram, downloadBackup, readBackupFile, restoreBackup } from './backup.js';
+
+const APP_VERSION = 'v1.2.0';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -60,14 +66,64 @@ let busy = false;      // unseal animation in flight
 let opBusy = false;    // a timer action is in flight
 let rollGen = 0;
 let lastClockKey = '';
+let navDepth = 0;
+let drawerOpen = false;
+let ignoreNextPop = false;
+let modalClose = null;
+let recoveryOpen = false;
 
 async function load() {
   [activities, sessions] = await Promise.all([getAll('activities'), getAll('sessions')]);
 }
 
-/* ---------- navigation ---------- */
+/* ---------- drawer + navigation + Android Back routing ---------- */
 const RENDER = { home: renderHome, history: renderHistory, settings: renderSettings };
-function go(name) {
+const curScreen = () => document.body.dataset.screen || 'home';
+
+function syncDrawerMeta() {
+  const doneCount = sessions.filter(s => s.status === 'completed' || s.status === 'skipped').length;
+  $('#drawer-hist-meta').textContent = `${fmt(totalMinutes(sessions))} min · ${doneCount} logged`;
+  const cur = curScreen();
+  $$('[data-nav]').forEach(b => {
+    if (b.dataset.nav === cur) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+
+function setDrawerDOM(open) {
+  drawerOpen = open;
+  const d = $('#drawer'), bg = $('#drawer-backdrop');
+  d.classList.toggle('open', open);
+  d.setAttribute('aria-hidden', String(!open));
+  $('#btn-menu').setAttribute('aria-expanded', String(open));
+  if (open) {
+    bg.hidden = false;
+    requestAnimationFrame(() => bg.classList.add('open'));
+  } else {
+    bg.classList.remove('open');
+    setTimeout(() => { if (!drawerOpen) bg.hidden = true; }, 220);
+  }
+}
+
+function openDrawer() {
+  if (drawerOpen || modalClose || recoveryOpen || curScreen() === 'timer') return;
+  syncDrawerMeta();
+  navDepth++;
+  history.pushState({ screen: curScreen(), depth: navDepth, overlay: 'drawer' }, '');
+  setDrawerDOM(true);
+}
+
+function closeDrawer(viaPop = false) {
+  if (!drawerOpen) return;
+  setDrawerDOM(false);
+  if (!viaPop && history.state?.overlay === 'drawer') {
+    ignoreNextPop = true;
+    navDepth = Math.max(0, navDepth - 1);
+    history.back();
+  }
+}
+
+function showScreen(name) {
   if (name !== 'roll') rollGen++;
   const inTimer = name === 'timer';
   $$('.bar button').forEach(b => { b.disabled = inTimer; });
@@ -79,19 +135,152 @@ function go(name) {
   if (name === 'home') fitStart();
   if (name === 'context') fitCtx();
 }
+
+function navigate(name) {
+  if (name === curScreen()) return;
+  navDepth++;
+  history.pushState({ screen: name, depth: navDepth, overlay: null }, '');
+  showScreen(name);
+}
+
+function goHome() {
+  setDrawerDOM(false);
+  if (navDepth > 0) {
+    ignoreNextPop = true;
+    const steps = navDepth;
+    navDepth = 0;
+    history.go(-steps);
+  }
+  showScreen('home');
+}
+
 document.addEventListener('click', e => {
+  const nav = e.target.closest('[data-nav]');
+  if (nav) {
+    const dest = nav.dataset.nav;
+    if (dest === 'home') { goHome(); return; }
+    if (dest === curScreen()) { closeDrawer(); return; }
+    setDrawerDOM(false);
+    if (history.state?.overlay === 'drawer') {
+      history.replaceState({ screen: dest, depth: navDepth, overlay: null }, '');
+      showScreen(dest);
+    } else {
+      navigate(dest);
+    }
+    return;
+  }
   const t = e.target.closest('[data-go]');
   if (!t) return;
-  if (document.body.dataset.screen === 'timer' && t.closest('.bar')) return;
-  go(t.dataset.go);
+  if (curScreen() === 'timer' && t.closest('.bar')) return;
+  if (t.dataset.go === 'home') goHome();
+  else navigate(t.dataset.go);
 });
 
+$('#btn-menu').onclick = openDrawer;
+$('#drawer-backdrop').onclick = () => closeDrawer();
+
+window.addEventListener('popstate', e => {
+  if (ignoreNextPop) {
+    ignoreNextPop = false;
+    navDepth = e.state?.depth ?? navDepth;
+    return;
+  }
+  if (recoveryOpen) {
+    navDepth++;
+    history.pushState({ screen: curScreen(), depth: navDepth, overlay: 'recovery' }, '');
+    return;
+  }
+  if (modalClose) {
+    navDepth = e.state?.depth ?? Math.max(0, navDepth - 1);
+    modalClose();
+    return;
+  }
+  if (drawerOpen && e.state?.overlay !== 'drawer') {
+    setDrawerDOM(false);
+    navDepth = e.state?.depth ?? Math.max(0, navDepth - 1);
+    return;
+  }
+  if (curScreen() === 'timer' && active) {
+    navDepth = (e.state?.depth ?? 0) + 1;
+    history.pushState({ screen: 'timer', depth: navDepth, overlay: null, locked: true }, '');
+    toast('Tap Complete or Skip to finish.');
+    return;
+  }
+  navDepth = e.state?.depth ?? 0;
+  const target = e.state?.screen || 'home';
+  showScreen(target);
+  if (e.state?.overlay === 'drawer') {
+    syncDrawerMeta();
+    setDrawerDOM(true);
+  }
+});
+
+/* ---------- touch swipe for left drawer ---------- */
+(() => {
+  let sx = 0, sy = 0, st = 0, mode = null, locked = false, lastDx = 0;
+  const drawer = $('#drawer');
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || modalClose || recoveryOpen) { mode = null; return; }
+    const t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; st = Date.now(); lastDx = 0; locked = false;
+    if (drawerOpen) mode = 'close';
+    else if (curScreen() !== 'timer' && sx >= 20 && !e.target.closest('input,select,textarea')) mode = 'open';
+    else mode = null;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!mode || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (!locked) {
+      if (Math.hypot(dx, dy) < 12) return;
+      if (Math.abs(dy) > Math.abs(dx) * 0.85) { mode = null; return; }
+      locked = true;
+      drawer.classList.add('dragging');
+    }
+    lastDx = dx;
+    const w = drawer.offsetWidth || 280;
+    const tx = mode === 'open' ? Math.min(0, -w + Math.max(0, dx)) : Math.min(0, dx);
+    drawer.style.transform = `translateX(${tx}px)`;
+  }, { passive: true });
+  const end = () => {
+    if (!mode) return;
+    const m = mode, dx = lastDx, dt = Date.now() - st;
+    mode = null;
+    drawer.classList.remove('dragging');
+    drawer.style.transform = '';
+    if (!locked) return;
+    if (m === 'open' && (dx > 52 || (dx > 28 && dt < 240))) openDrawer();
+    else if (m === 'close' && (dx < -45 || (dx < -24 && dt < 240))) closeDrawer();
+  };
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', end, { passive: true });
+})();
+
 /* ---------- dialogs ---------- */
-function dialog(html) {
+function dialog(html, { backCancel = true } = {}) {
   return new Promise(resolve => {
     const m = $('#modal');
     m.innerHTML = `<div class="card">${html}</div>`;
     m.hidden = false;
+    let done = false;
+    const finish = (r, values = {}, viaPop = false) => {
+      if (done) return;
+      done = true;
+      modalClose = null;
+      m.hidden = true;
+      m.innerHTML = '';
+      m.onclick = null;
+      if (!viaPop && backCancel && history.state?.overlay === 'modal') {
+        ignoreNextPop = true;
+        navDepth = Math.max(0, navDepth - 1);
+        history.back();
+      }
+      resolve({ r, values });
+    };
+    if (backCancel) {
+      navDepth++;
+      history.pushState({ screen: curScreen(), depth: navDepth, overlay: 'modal' }, '');
+      modalClose = () => finish('cancel', {}, true);
+    }
     m.onclick = e => {
       const b = e.target.closest('[data-r]');
       if (!b) return;
@@ -102,10 +291,7 @@ function dialog(html) {
         if (bad) { bad.classList.add('bad'); bad.focus(); return; }
       }
       const values = Object.fromEntries($$('[name]', m).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value.trim()]));
-      m.hidden = true;
-      m.innerHTML = '';
-      m.onclick = null;
-      resolve({ r, values });
+      finish(r, values);
     };
   });
 }
@@ -142,8 +328,9 @@ function renderHome() {
 $('#btn-start').onclick = async () => {
   if (await getOpenSession()) return checkOpenSession();
   primeAudio();
+  playBankai();
   burst('BANKAI');
-  setTimeout(() => { if (document.body.dataset.screen === 'home') go('context'); }, reduced ? 0 : 480); // swap hides under the flash
+  setTimeout(() => { if (curScreen() === 'home' && !drawerOpen) navigate('context'); }, reduced ? 0 : 480); // swap hides under the flash
 };
 
 /* ---------- responsive typography fit ---------- */
@@ -237,7 +424,7 @@ function openRoll(context) {
   $('#stage').classList.remove('boom');
   $('#r-controls').hidden = true;
   setDur(30);
-  go('roll');
+  navigate('roll');
 }
 
 function setDur(n) {
@@ -280,6 +467,7 @@ async function unseal(isReroll) {
     if (reduced) {
       reveal(pick);
     } else if (!isReroll) {
+      playUnseal();
       burst('UNSEAL');          // letters slam under a flash; Technique lands as it clears
       await sleep(470);
       if (gen !== rollGen || !draft) return;
@@ -292,10 +480,12 @@ async function unseal(isReroll) {
       let delay = 110;
       for (let k = 0; k < 6; k++) {
         fl.textContent = names[(Math.random() * names.length) | 0];
+        playTick();
         await sleep(delay);
         if (gen !== rollGen || !draft) return;
         delay = Math.max(40, delay * 0.76);
       }
+      playUnseal();
       quake();
       reveal(pick);
     }
@@ -359,7 +549,7 @@ function showTimer(session) {
   alerted = !!overdue;                // restored past zero: show the message, no fresh buzz
   $('#t-alert').hidden = !overdue;
   setTs(session ? session.status : 'ready');
-  go('timer');
+  navigate('timer');
   lastClockKey = '';
   renderClock();
   if (session && session.status === 'running') { keepAwake(true); startTick(); }
@@ -376,8 +566,14 @@ async function closeOut(msg) {
   keepAwake(false);
   active = null;
   draft = null;
+  if (navDepth > 0) {
+    ignoreNextPop = true;
+    const steps = navDepth;
+    navDepth = 0;
+    history.go(-steps);
+  }
   await load();
-  go('home');
+  showScreen('home');
   toast(msg);
 }
 
@@ -425,11 +621,13 @@ $('#t-skip').onclick = () => guarded(async () => {
 async function checkOpenSession() {
   const open = await getOpenSession();
   if (!open) return;
+  recoveryOpen = true;
   const secs = Math.floor(elapsedMs(open.segments) / 1000);
   const { r } = await dialog(`<h3 class="disp">Unfinished Technique</h3>
     <p><b>${esc(open.activityName)}</b> is still ${open.status}, with ${formatClock(secs)} on the clock. Time while the app was closed counts if it was running.</p>
-    <div class="dlg-row"><button class="btn ghost" data-r="discard">Discard</button><button class="btn" data-r="resume">Resume</button></div>`);
-  if (r === 'discard') { await discardSession(open.id); await load(); go('home'); return; }
+    <div class="dlg-row"><button class="btn ghost" data-r="discard">Discard</button><button class="btn" data-r="resume">Resume</button></div>`, { backCancel: false });
+  recoveryOpen = false;
+  if (r === 'discard') { await discardSession(open.id); await load(); showScreen('home'); return; }
   primeAudio();
   showTimer(open);
 }
@@ -475,12 +673,21 @@ async function renderBackupMeta() {
 }
 
 async function renderSettings() {
+  $('#btn-sound').setAttribute('aria-checked', String(isSoundEnabled()));
   renderActs();
   $('#tg-token').value = (await getSetting('telegramBotToken')) || '';
   $('#tg-chat').value = (await getSetting('telegramChatId')) || '';
   $('#bk-msg').textContent = '';
   await renderBackupMeta();
 }
+
+$('#btn-sound').onclick = async () => {
+  const next = !isSoundEnabled();
+  setSoundEnabled(next);
+  $('#btn-sound').setAttribute('aria-checked', String(next));
+  await setSetting('soundEffects', next);
+  if (next) primeAudio();
+};
 
 async function editActivity(a) {
   const cur = a || { name: '', description: '', context: 'phone', enabled: true };
@@ -562,17 +769,24 @@ window.addEventListener('resize', () => {
 
 /* ---------- boot ---------- */
 async function boot() {
+  preloadBankaiAudio();
   try {
     await openDB();
     await seedIfEmpty();
     await load();
+    const soundPref = await getSetting('soundEffects');
+    setSoundEnabled(soundPref !== false);
   } catch (e) {
     $('#app').innerHTML = `<p class="empty-note">Storage is unavailable: ${esc(e.message)}. Bankai Hour needs IndexedDB, so it will not run in private browsing.</p>`;
     return;
   }
+  $('#app-version').textContent = APP_VERSION;
+  $('#about-version').textContent = APP_VERSION;
   $('#start-word').innerHTML = letterSpans('START');
   $('#unseal-word').innerHTML = letterSpans('UNSEAL');
-  go('home');
+  history.replaceState({ screen: 'home', depth: 0, overlay: null }, '');
+  navDepth = 0;
+  showScreen('home');
   await checkOpenSession();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
