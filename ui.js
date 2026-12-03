@@ -326,8 +326,8 @@ function renderHome() {
 }
 
 $('#btn-start').onclick = async () => {
-  if (await getOpenSession()) return checkOpenSession();
   primeAudio();
+  if (await getOpenSession()) return checkOpenSession();
   playBankai();
   burst('BANKAI');
   setTimeout(() => { if (curScreen() === 'home' && !drawerOpen) navigate('context'); }, reduced ? 0 : 480); // swap hides under the flash

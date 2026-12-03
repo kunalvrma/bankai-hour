@@ -26,7 +26,7 @@ export async function preloadBankaiAudio() {
     // Ignore 404 or SPA HTML fallback pages so missing optional clip never breaks audio decode.
     if (!res.ok || ct.includes('text/html')) return false;
     rawClip = await res.arrayBuffer();
-    if (ac && !decodeStarted) decodeLoaded();
+    decodeLoaded();
     return true;
   } catch {
     return false;
@@ -34,11 +34,14 @@ export async function preloadBankaiAudio() {
 }
 
 function decodeLoaded() {
-  if (!ac || !rawClip || decodeStarted) return;
+  if (!rawClip || decodeStarted || typeof window === 'undefined') return;
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const decoder = ac || (Off ? new Off(1, 1, 44100) : null);
+  if (!decoder) return;
   decodeStarted = true;
-  ac.decodeAudioData(rawClip.slice(0))
+  decoder.decodeAudioData(rawClip.slice(0))
     .then(buf => { clipBuffer = buf; })
-    .catch(() => { clipBuffer = null; });
+    .catch(() => { decodeStarted = false; clipBuffer = null; });
 }
 
 export function primeAudio() {
