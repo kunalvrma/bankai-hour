@@ -18,7 +18,7 @@ import { sendToTelegram, downloadBackup, readBackupFile, restoreBackup } from '.
 import { initHistoryView } from './history-view.js';
 import { initSettingsView } from './settings-view.js';
 
-const APP_VERSION = 'v2.0.1';
+const APP_VERSION = 'v2.0.2';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);

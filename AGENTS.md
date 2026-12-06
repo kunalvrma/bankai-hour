@@ -30,7 +30,7 @@ Users store live sessions on-device in Chrome PWA storage. **Never** make destru
 ## Service Worker Rules (`sw.js`)
 
 - Keep `SHELL` synchronized with every HTML/CSS/JS/font/audio/icon asset (`history-view.js`, `settings-view.js`, `fonts/anton-latin-400.woff2`, `audio/bankai.mp3`, icons). A single missing file rejects `cache.addAll()`.
-- Always bump `CACHE` (currently `'bankai-hour-v8'`) when shipping UI or asset changes (`APP_VERSION` lives in `ui.js` + `index.html`).
+- Always bump `CACHE` (currently `'bankai-hour-v9'`) when shipping UI or asset changes (`APP_VERSION` lives in `ui.js` + `index.html`).
 - Preserve both fetch guards in `sw.js`:
   - Skip cross-origin requests (`api.telegram.org` uploads must never be intercepted).
   - Cache only `res.status === 200` (avoids Chrome `Cache.put()` errors on `206` media responses).

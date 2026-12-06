@@ -5,7 +5,7 @@
 - [ ] Airplane mode, force-close, reopen: the app loads, renders offline font & UI, plays `audio/bankai.mp3` + explosion FX, and runs offline.
 
 **Navigation, sidebar & audio**
-- [ ] Swipe right across the screen (`>= 20px` from left edge, or tap **☰**) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and `v2.0.1`; swipe left, tap outside, or press Back closes it without breaking left-edge Android Back.
+- [ ] Swipe right across the screen (`>= 20px` from left edge, or tap **☰**) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and `v2.0.2`; swipe left, tap outside, or press Back closes it without breaking left-edge Android Back.
 - [ ] Tapping/holding normal non-input labels and cards does not trigger Android Chrome text selection highlights.
 - [ ] Android Back gesture closes the sidebar/modal first, returns cleanly across `Context`, `Roll`, `History`, `Settings`, `How to use`, `About`, and `Timer (Ready)`, and locks active `Running`/`Paused` timers with `"Tap Complete or Skip to finish."`.
 - [ ] Very first **Start** tap plays `audio/bankai.mp3` simultaneously with the synthesized explosion and flash; **Test** button under **Settings → Audio** previews audio, and **Complete** plays the seal chime; muting **Bankai & Unseal FX** silences FX while keeping zero-timer alerts active.
