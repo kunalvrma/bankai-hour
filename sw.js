@@ -1,5 +1,5 @@
 // sw.js — caches the app shell for offline use. Bump CACHE when you ship changes.
-const CACHE = 'bankai-hour-v7';
+const CACHE = 'bankai-hour-v8';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'ui.js', 'history-view.js', 'settings-view.js',

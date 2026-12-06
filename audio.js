@@ -4,6 +4,7 @@ const BANKAI_CLIP = './audio/bankai.mp3';
 let ac = null;
 let rawClip = null;
 let clipBuffer = null;
+let clipOffset = 0;
 let decodeStarted = false;
 let soundEnabled = true;
 
@@ -40,8 +41,20 @@ function decodeLoaded() {
   if (!decoder) return;
   decodeStarted = true;
   decoder.decodeAudioData(rawClip.slice(0))
-    .then(buf => { clipBuffer = buf; })
-    .catch(() => { decodeStarted = false; clipBuffer = null; });
+    .then(buf => {
+      clipBuffer = buf;
+      clipOffset = leadingSilenceOffset(buf);
+    })
+    .catch(() => { decodeStarted = false; clipBuffer = null; clipOffset = 0; });
+}
+
+function leadingSilenceOffset(buf) {
+  const ch = buf.getChannelData(0);
+  const limit = Math.min(ch.length, Math.floor(buf.sampleRate * 0.15));
+  for (let i = 0; i < limit; i++) {
+    if (Math.abs(ch[i]) > 0.015) return Math.max(0, i - 64) / buf.sampleRate;
+  }
+  return 0;
 }
 
 export function primeAudio() {
@@ -100,7 +113,7 @@ export function playBankai() {
       src.buffer = clipBuffer;
       g.gain.value = 0.9;
       src.connect(g).connect(ac.destination);
-      src.start(t);
+      src.start(t, clipOffset);
     }
     const scale = hasClip ? 0.45 : 1;
     tone(ac, 'sine', 135, 34, t, 0.48, 0.36 * scale);

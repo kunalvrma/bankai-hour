@@ -20,7 +20,7 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 **Netlify:** drag the folder onto app.netlify.com/drop, or connect the repo with no build command and publish directory `.`.
 
-**Shipping an update:** edit files, then bump `CACHE` in `sw.js` (for example `bankai-hour-v7` to `v8`). The service worker serves from cache first, activates updates automatically, and prompts open tabs with **Update ready — tap to reload**.
+**Shipping an update:** edit files, then bump `CACHE` in `sw.js` (for example `bankai-hour-v8` to `v9`). The service worker serves from cache first, activates updates automatically, and prompts open tabs with **Update ready — tap to reload**.
 
 ## Install on Android
 
@@ -45,7 +45,7 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 ## How it behaves
 
-- **Navigation & gesture back:** Swipe right across the screen (`≥ 20px` from the left edge, or tap the top-left **☰** button) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the version badge (`v2.0.0`). Android's Back gesture closes open modals/sidebar first, steps backward through screens cleanly (cancelling unsealed reveals cleanly and stepping `Ready` timer back to `Roll`), and locks `Running`/`Paused` timers until **Complete** or **Skip**. UI chrome disables accidental browser text selection while keeping form fields selectable.
+- **Navigation & gesture back:** Swipe right across the screen (`≥ 20px` from the left edge, or tap the top-left **☰** button) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the version badge (`v2.0.1`). Android's Back gesture closes open modals/sidebar first, steps backward through screens cleanly (cancelling unsealed reveals cleanly and stepping `Ready` timer back to `Roll`), and locks `Running`/`Paused` timers until **Complete** or **Skip**. UI chrome disables accidental browser text selection while keeping form fields selectable.
 - **Pinned Focus & "Rest today":** Pin up to 3 enabled Techniques in **Settings**. All pinned picks always appear below `UNSEAL` on the Roll screen (showing spot badge and last comment) for 1-tap start straight into **Timer (`Ready`)**, counting identically toward **Minutes**, **Reiatsu**, **Spirit Rank**, and 14-day roll weights. `UNSEAL` keeps its weighted anti-repeat rotation untouched; tapping **Not feeling this? Rest today** hides a pull for the current logical day (auto-resetting at **Day ends at**).
 - **Audio & Timing:** `audio.js` preloads and pre-decodes `audio/bankai.mp3` (bundled in `sw.js` `SHELL`) on boot for first-tap **Start** sync, plays `UNSEAL` / tick / completion chimes, and offers a **Test** button under **Settings → Audio**. Choose **15, 30, or 60 min** (remembered across launches), configure optional **Interval bells** (`Off`, `15 min`, `30 min`), and opt into **Zero-time notifications** (`Notification` API via `sw.js`) for background tab alerts.
 - **Night-shift day boundary:** **Settings → Schedule → Day ends at** defaults to `00:00` (midnight). Setting an earlier/morning cutoff such as `06:00` shifts late-night sessions before that time to the previous logical day across **Home** today minutes, **Reiatsu** streaks, **Last 7 days** insights, **History** day groups, and **Rest today** snooze without altering stored timestamps.

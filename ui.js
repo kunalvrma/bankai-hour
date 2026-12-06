@@ -18,7 +18,7 @@ import { sendToTelegram, downloadBackup, readBackupFile, restoreBackup } from '.
 import { initHistoryView } from './history-view.js';
 import { initSettingsView } from './settings-view.js';
 
-const APP_VERSION = 'v2.0.0';
+const APP_VERSION = 'v2.0.1';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -403,9 +403,13 @@ $('#btn-nudge-dismiss').onclick = async () => {
   $('#h-backup-nudge').hidden = true;
 };
 
-$('#btn-start').onclick = async () => {
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('#btn-start, #btn-unseal, #btn-reroll, #t-start, #t-resume, #btn-sound-test')) primeAudio();
+}, { passive: true });
+
+$('#btn-start').onclick = () => {
   primeAudio();
-  if (await getOpenSession()) return checkOpenSession();
+  if (sessions.some(s => s.status === 'running' || s.status === 'paused')) return checkOpenSession();
   playBankai();
   burst('BANKAI');
   setTimeout(() => { if (curScreen() === 'home' && !drawerOpen) navigate('context'); }, reduced ? 0 : 480); // swap hides under the flash
@@ -447,24 +451,23 @@ function fitCtx() {
 
 function fitTech(name) {
   const t = $('#tech'), stage = $('#stage'), rev = t.parentElement;
-  const maxW = rev.clientWidth - 14;
+  const maxW = rev.clientWidth - 10;
   if (maxW <= 0) return;
   const words = name.trim().split(/\s+/).filter(Boolean);
-  const longest = Math.max(1, ...words.map(w => w.length));
   t.classList.toggle('inline', words.length >= 6);
   t.classList.remove('wrap');
   t.classList.add('measuring');
   const stageRight = stage.getBoundingClientRect().right - 2;
-  const maxH = Math.max(180, $('#app').clientHeight - 280);
+  const maxH = Math.max(200, $('#app').clientHeight - 300);
   const fits = () => t.getBoundingClientRect().right <= stageRight && t.scrollWidth <= maxW + 1 && rev.offsetHeight <= maxH;
-  let fs = words.length >= 6 ? 15 : Math.min(25, Math.max(9, 86 / (longest * 0.5)));
+  let fs = words.length >= 6 ? 16 : 24;
   for (; fs >= 5.5; fs -= 0.5) {
     t.style.setProperty('--fs', fs.toFixed(1));
     if (fits()) break;
   }
   if (!fits()) {
     t.classList.add('wrap');
-    for (fs = Math.min(12, Math.max(fs + 3, 7)); fs >= 5.5; fs -= 0.5) {
+    for (fs = Math.min(13, Math.max(fs + 3, 7)); fs >= 5.5; fs -= 0.5) {
       t.style.setProperty('--fs', fs.toFixed(1));
       if (fits()) break;
     }

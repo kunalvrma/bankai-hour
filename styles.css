@@ -116,7 +116,8 @@ body[data-screen=timer] .wordmark{pointer-events:none}
 /* ROLL */
 .rowtop{display:flex;justify-content:flex-end;align-items:center;padding-top:6px}
 .chip{background:var(--bone);color:var(--ink);font-weight:800;font-size:12px;padding:5px 12px 5px 16px;clip-path:polygon(8px 0,100% 0,100% 100%,0 100%)}
-.stage{position:relative;min-height:calc(var(--u)*86);display:grid;align-content:center;justify-items:start;overflow:hidden;isolation:isolate;margin-top:calc(var(--u)*2);padding-bottom:8px}
+.stage{position:relative;min-height:calc(var(--u)*76);display:grid;align-content:center;justify-items:start;overflow:hidden;isolation:isolate;margin-top:calc(var(--u)*2);padding-bottom:8px}
+.stage[data-state=revealed]{flex:1}
 .stage>*{grid-area:1/1}
 .stage[data-state=sealed] :is(.flick,.reveal){display:none}
 .stage[data-state=charging] :is(.unseal,.reveal){display:none}
@@ -128,13 +129,13 @@ body[data-screen=timer] .wordmark{pointer-events:none}
 .unseal-word span{font-size:calc(var(--u)*(15 + var(--i)*2.8))}
 .flick{font:900 calc(var(--u)*13)/.85 var(--display);text-transform:uppercase;letter-spacing:-.05em;color:var(--crimson);max-width:100%;word-break:break-word;animation:jit .09s steps(2) infinite}
 @keyframes jit{0%{transform:skewX(-6deg) translate(-3px,1px)}100%{transform:skewX(-6deg) translate(4px,-2px)}}
-.reveal{width:100%;min-width:0;max-width:100%;padding-right:14px}
-.tech{width:fit-content;max-width:100%;font-size:calc(var(--u)*var(--fs,14));transform:skewX(-6deg);transform-origin:left bottom;font-family:var(--display);font-weight:900;text-transform:uppercase;letter-spacing:-.055em;line-height:.82;-webkit-text-stroke:.02em currentColor;padding-right:8px}
+.reveal{width:100%;min-width:0;max-width:100%;padding-right:10px}
+.tech{width:fit-content;max-width:100%;font-size:calc(var(--u)*var(--fs,14));transform:skewX(-6deg);transform-origin:left bottom;font-family:var(--display);font-weight:900;text-transform:uppercase;letter-spacing:-.015em;line-height:.94;padding-right:8px}
 .tech .w{display:block;white-space:nowrap}
-.tech .w+.w{margin-top:-.04em}
-.tech .w:nth-child(even){margin-left:.32em}
+.tech .w+.w{margin-top:.04em}
+.tech .w:nth-child(even){margin-left:.18em}
 .tech .w:last-child{color:var(--crimson)}
-.tech.inline .w{display:inline-block;margin:0 .22em 0 0}
+.tech.inline .w{display:inline-block;margin:0 .22em .06em 0}
 .tech.inline .w:nth-child(even){margin-left:0}
 .tech.wrap .w{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
 .tech.measuring .l{animation:none!important;transform:none!important}
@@ -144,7 +145,7 @@ body[data-screen=timer] .wordmark{pointer-events:none}
   0%{opacity:0;color:var(--bone);transform:translateY(calc(-30% - var(--p)*70%)) scale(calc(1.7 + var(--p)*2.8)) rotate(var(--r))}
   55%{opacity:1}
   100%{opacity:1;transform:none}}
-.tech-desc{font-size:15px;line-height:1.4;color:var(--dim);max-width:30ch;margin-top:calc(var(--u)*4);animation:rise .4s .6s both}
+.tech-desc{font-size:15.5px;line-height:1.45;color:var(--dim);max-width:38ch;margin-top:calc(var(--u)*4);animation:rise .4s .6s both}
 .last-note{margin-top:10px;padding:6px 10px;border-left:2px solid var(--crimson);background:rgba(255,31,75,.07);font-size:13px;line-height:1.35;color:var(--dim);max-width:34ch;overflow-wrap:anywhere}
 .last-note b{color:var(--bone);font-weight:700}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -156,7 +157,7 @@ body[data-screen=timer] .wordmark{pointer-events:none}
 .stage.boom .slash{animation:slash .5s .05s cubic-bezier(.2,.9,.1,1) both}
 @keyframes slash{0%{transform:rotate(-14deg) scaleX(0);opacity:1}40%{transform:rotate(-14deg) scaleX(1);opacity:1}100%{transform:rotate(-14deg) scaleX(1);opacity:0}}
 
-.r-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px 14px;margin-top:calc(var(--u)*5);animation:rise .4s .65s both}
+.r-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px 14px;margin-top:auto;padding:calc(var(--u)*4) 0 calc(var(--u)*3);animation:rise .4s .65s both}
 .seg{grid-column:1/-1;display:flex;margin-bottom:6px;padding-left:8px}
 .seg button{flex:1;margin-left:-8px;padding:14px 0 12px;text-align:center;font:900 26px/1 var(--display);letter-spacing:-.03em;text-transform:uppercase;background:var(--ink-3);color:var(--dim);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}
 .seg button[aria-pressed=true]{background:var(--bone);color:var(--ink);position:relative;z-index:1}
