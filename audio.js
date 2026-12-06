@@ -131,6 +131,34 @@ export function playTick() {
   } catch { /* ignore */ }
 }
 
+export function playComplete() {
+  if (!soundEnabled) return;
+  primeAudio();
+  if (!ac) return;
+  try {
+    const t = ac.currentTime;
+    tone(ac, 'triangle', 587, 587, t, 0.14, 0.14);
+    tone(ac, 'triangle', 880, 1175, t + 0.08, 0.28, 0.16);
+  } catch { /* ignore */ }
+}
+
+export function playIntervalBell() {
+  if (!soundEnabled) return;
+  primeAudio();
+  if (!ac) return;
+  try {
+    const t = ac.currentTime;
+    tone(ac, 'sine', 880, 1320, t, 0.24, 0.12);
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate([120]);
+  } catch { /* ignore */ }
+}
+
+export function testBankaiAudio() {
+  if (!soundEnabled) return false;
+  playBankai();
+  return true;
+}
+
 export function playZeroAlert() {
   if (!ac) return;
   try {

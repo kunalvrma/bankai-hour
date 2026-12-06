@@ -90,10 +90,42 @@ export function perActivity(sessions, now = Date.now()) {
   const map = new Map();
   for (const s of completed(sessions)) {
     if (Date.parse(whenOf(s)) < cutoff) continue;
-    const e = map.get(s.activityId) || { name: s.activityName, minutes: 0 };
+    const e = map.get(s.activityId) || { id: s.activityId, name: s.activityName, minutes: 0 };
     e.name = s.activityName;
     e.minutes += s.activeMinutes || 0;
     map.set(s.activityId, e);
   }
   return [...map.values()].sort((a, b) => b.minutes - a.minutes);
+}
+
+export function weekMinutes(sessions, now = Date.now(), cutoffMinutes = 0) {
+  const thisDays = new Set();
+  const prevDays = new Set();
+  let cur = dayKey(now, cutoffMinutes);
+  for (let i = 0; i < 7; i++) { thisDays.add(cur); cur = prevDay(cur); }
+  for (let i = 0; i < 7; i++) { prevDays.add(cur); cur = prevDay(cur); }
+  let thisWeek = 0, lastWeek = 0;
+  for (const s of completed(sessions)) {
+    const k = dayKey(whenOf(s), cutoffMinutes);
+    if (thisDays.has(k)) thisWeek += s.activeMinutes || 0;
+    else if (prevDays.has(k)) lastWeek += s.activeMinutes || 0;
+  }
+  return { thisWeek, lastWeek };
+}
+
+export function completionStats(sessions) {
+  let completedCount = 0, skippedCount = 0;
+  for (const s of sessions) {
+    if (s.status === 'completed') completedCount++;
+    else if (s.status === 'skipped') skippedCount++;
+  }
+  const total = completedCount + skippedCount;
+  return { completedCount, skippedCount, rate: total ? Math.round((completedCount / total) * 100) : null };
+}
+
+export function isBackupDue(lastBackupAt, sessionCount, now = Date.now(), days = 7) {
+  if (!sessionCount) return false;
+  if (!lastBackupAt) return true;
+  const ms = typeof lastBackupAt === 'number' ? lastBackupAt : Date.parse(lastBackupAt);
+  return !Number.isFinite(ms) || now - ms >= days * DAY;
 }

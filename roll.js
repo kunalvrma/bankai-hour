@@ -27,19 +27,29 @@ export function lastSession(sessions) {
   return best;
 }
 
-// Steps 1-2 (+ re-roll exclusion). If the "most recent session" exclusion is the only
-// thing leaving the pool empty (e.g. 2 Techniques, re-rolling), it is relaxed;
+export const PIN_LIMIT = 3;
+
+export const pinnedActivities = activities => activities
+  .filter(a => a.enabled && a.pinned)
+  .sort((a, b) => (a.pinnedAt || 0) - (b.pinnedAt || 0) || a.name.localeCompare(b.name))
+  .slice(0, PIN_LIMIT);
+
+// Steps 1-2 (+ re-roll exclusion + logical-day snooze). If "most recent session" or
+// "rest today" would leave the spot empty, each relaxes cleanly so a spot stays usable;
 // the first-rolled exclusion never is.
-export function candidatePool(activities, sessions, context, excludeIds = []) {
+export function candidatePool(activities, sessions, context, excludeIds = [], today = '') {
   const inContext = activities.filter(a => a.enabled && a.context === context);
+  const active = today ? inContext.filter(a => a.snoozedDay !== today) : inContext;
+  const base = active.length ? active : inContext;
   const ex = new Set(excludeIds);
-  let pool = inContext;
-  if (inContext.length > 1) {
+  let pool = base;
+  if (base.length > 1) {
     const last = lastSession(sessions);
-    if (last) pool = inContext.filter(a => a.id !== last.activityId);
+    if (last) pool = base.filter(a => a.id !== last.activityId);
   }
   let result = pool.filter(a => !ex.has(a.id));
-  if (!result.length) result = inContext.filter(a => !ex.has(a.id));
+  if (!result.length) result = base.filter(a => !ex.has(a.id));
+  if (!result.length && base !== inContext) result = inContext.filter(a => !ex.has(a.id));
   return result;
 }
 
@@ -53,8 +63,8 @@ export function pickWeighted(items, weights, rng = Math.random) {
   return items[items.length - 1];
 }
 
-export function rollActivity({ activities, sessions, context, excludeIds = [], now = Date.now(), rng = Math.random }) {
-  const pool = candidatePool(activities, sessions, context, excludeIds);
+export function rollActivity({ activities, sessions, context, excludeIds = [], today = '', now = Date.now(), rng = Math.random }) {
+  const pool = candidatePool(activities, sessions, context, excludeIds, today);
   if (!pool.length) return null;
   const weights = pool.map(a => weightFor(recentMinutes(sessions, a.id, now)));
   return pickWeighted(pool, weights, rng);

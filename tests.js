@@ -1,11 +1,11 @@
 // tests.js — unit-style checks for roll weighting, streak, level and timer math.
 // Node:    node tests.js          Browser: open tests.html via a local server
-import { weightFor, recentMinutes, candidatePool, rollActivity } from './roll.js';
+import { weightFor, recentMinutes, candidatePool, rollActivity, pinnedActivities } from './roll.js';
 import {
   streak, levelInfo, totalMinutes, todayMinutes, dayKey, groupByDay,
-  parseCutoff, lastCommentFor,
+  parseCutoff, lastCommentFor, perActivity, weekMinutes, completionStats, isBackupDue,
 } from './stats.js';
-import { elapsedMs, toMinutes, formatClock } from './timer.js';
+import { elapsedMs, toMinutes, formatClock, nextIntervalCount } from './timer.js';
 import { validateBackup } from './backup.js';
 
 const at = (daysAgo, hour = 12) => {
@@ -163,6 +163,70 @@ export function run() {
       settings: [{ key: 'dayEndTime', value: '06:00' }],
     });
     return parsed.sessions[0].comment === '' && parsed.sessions[1].comment === 'felt good' && parsed.settings[0].value === '06:00';
+  });
+
+  // --- v2.0.0: pinned focus + snooze + insights + interval + backup nudge ---
+  check('pinnedActivities returns enabled pinned items sorted by pinnedAt, capped at 3', () => {
+    const acts = [
+      { ...act('p1', 'room', true), pinned: true, pinnedAt: 30 },
+      { ...act('p2', 'phone', false), pinned: true, pinnedAt: 10 },
+      { ...act('p3', 'outside', true), pinned: true, pinnedAt: 20 },
+      { ...act('p4', 'room', true), pinned: true, pinnedAt: 40 },
+      { ...act('p5', 'room', true), pinned: true, pinnedAt: 50 },
+      act('plain', 'room', true),
+    ];
+    const ids = pinnedActivities(acts).map(a => a.id);
+    return ids.length === 3 && ids[0] === 'p3' && ids[1] === 'p1' && ids[2] === 'p4';
+  });
+
+  check('snoozedDay excludes rested technique for that day and falls back if all are snoozed', () => {
+    const a1 = { ...act('a1', 'room', true), snoozedDay: '2026-12-06' };
+    const a2 = act('a2', 'room', true);
+    const pool = candidatePool([a1, a2], [], 'room', [], '2026-12-06').map(a => a.id);
+    const nextDayPool = candidatePool([a1, a2], [], 'room', [], '2026-12-07').map(a => a.id);
+    const allSnoozed = candidatePool([a1], [], 'room', [], '2026-12-06').map(a => a.id);
+    return pool.length === 1 && pool[0] === 'a2' && nextDayPool.length === 2 && allSnoozed[0] === 'a1';
+  });
+
+  check('perActivity includes id, weekMinutes compares 7-day shifts, completionStats calculates rate', () => {
+    const t0 = new Date(2026, 11, 6, 12, 0).getTime();
+    const s = [
+      { id: '1', activityId: 'a', activityName: 'Dance', status: 'completed', activeMinutes: 30, segments: [], startedAt: new Date(2026, 11, 6, 10, 0).toISOString(), finishedAt: new Date(2026, 11, 6, 10, 0).toISOString() },
+      { id: '2', activityId: 'a', activityName: 'Dance', status: 'completed', activeMinutes: 15, segments: [], startedAt: new Date(2026, 11, 7, 2, 0).toISOString(), finishedAt: new Date(2026, 11, 7, 2, 0).toISOString() },
+      { id: '3', activityId: 'b', activityName: 'Voice', status: 'completed', activeMinutes: 40, segments: [], startedAt: new Date(2026, 10, 28, 12, 0).toISOString(), finishedAt: new Date(2026, 10, 28, 12, 0).toISOString() },
+      { id: '4', activityId: 'b', activityName: 'Voice', status: 'skipped', activeMinutes: 0, segments: [], startedAt: new Date(2026, 11, 6, 9, 0).toISOString(), finishedAt: new Date(2026, 11, 6, 9, 0).toISOString() },
+    ];
+    const bars = perActivity(s, t0);
+    const wk = weekMinutes(s, new Date(2026, 11, 7, 3, 0).getTime(), 360);
+    const ratio = completionStats(s);
+    return bars[0].id === 'a' && bars[0].minutes === 45 && bars[1].id === 'b' && bars[1].minutes === 40 &&
+      wk.thisWeek === 45 && wk.lastWeek === 40 &&
+      ratio.completedCount === 3 && ratio.skippedCount === 1 && ratio.rate === 75;
+  });
+
+  check('isBackupDue checks empty history, never backed up, and 7-day threshold', () => {
+    const now = Date.UTC(2026, 11, 6);
+    const recent = new Date(now - 3 * 86400000).toISOString();
+    const old = new Date(now - 8 * 86400000).toISOString();
+    return !isBackupDue(null, 0, now, 7) && isBackupDue(null, 2, now, 7) &&
+      !isBackupDue(recent, 2, now, 7) && isBackupDue(old, 2, now, 7);
+  });
+
+  check('nextIntervalCount counts crossed interval boundaries', () =>
+    nextIntervalCount(899000, 15) === 0 && nextIntervalCount(900000, 15) === 1 &&
+    nextIntervalCount(1805000, 15) === 2 && nextIntervalCount(1800000, 0) === 0);
+
+  check('validateBackup preserves pinned and snoozedDay activity flags safely', () => {
+    const parsed = validateBackup({
+      app: 'bankaihour', schema: 1,
+      activities: [
+        { id: 'a1', name: 'Dance', context: 'room', pinned: true, pinnedAt: 100, snoozedDay: '2026-12-06' },
+        { id: 'a2', name: 'Voice', context: 'room' },
+      ],
+      sessions: [], settings: [],
+    });
+    return parsed.activities[0].pinned === true && parsed.activities[0].pinnedAt === 100 &&
+      parsed.activities[0].snoozedDay === '2026-12-06' && parsed.activities[1].pinned === false;
   });
 
   return results;

@@ -1,22 +1,24 @@
 // ui.js — entry module. Screens, flow, animations. All state lives in IndexedDB;
 // the only in-memory state is the pre-session "draft" and the loaded session in progress.
 import { openDB, getAll, put, del, getSetting, setSetting, seedIfEmpty, uuid } from './db.js';
-import { rollActivity, candidatePool } from './roll.js';
+import { rollActivity, candidatePool, pinnedActivities } from './roll.js';
 import {
   createSession, pauseSession, resumeSession, finishSession, logSkipped, getOpenSession,
-  discardSession, elapsedMs, formatClock, keepAwake, alertUser,
+  discardSession, elapsedMs, formatClock, keepAwake, alertUser, nextIntervalCount, notifyZero,
 } from './timer.js';
 import {
   preloadBankaiAudio, primeAudio, setSoundEnabled, isSoundEnabled,
-  playBankai, playUnseal, playTick,
+  playBankai, playUnseal, playTick, playComplete, playIntervalBell, testBankaiAudio,
 } from './audio.js';
 import {
-  totalMinutes, todayMinutes, streak, levelInfo, groupByDay, perActivity, dayKey,
-  parseCutoff, lastCommentFor,
+  totalMinutes, todayMinutes, streak, levelInfo, dayKey,
+  parseCutoff, lastCommentFor, isBackupDue,
 } from './stats.js';
 import { sendToTelegram, downloadBackup, readBackupFile, restoreBackup } from './backup.js';
+import { initHistoryView } from './history-view.js';
+import { initSettingsView } from './settings-view.js';
 
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v2.0.0';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -75,20 +77,44 @@ let ignorePops = 0;
 let modalClose = null;
 let recoveryOpen = false;
 let dayCutoff = 0;
-let histCommentOnly = false;
+let defaultDur = 30;
+let intervalMin = 0;
+let notifyOn = false;
+let lastIntervalIdx = 0;
+let hasTelegram = false;
+let lastBackupAt = null;
+let nudgeDismissedDay = '';
 
 async function load() {
-  const [acts, sess, endTime, soundPref] = await Promise.all([
-    getAll('activities'), getAll('sessions'), getSetting('dayEndTime'), getSetting('soundEffects'),
+  const [acts, sess, endTime, soundPref, defDur, intMin, notif, tgTok, tgChat, lastBk, disDay] = await Promise.all([
+    getAll('activities'), getAll('sessions'),
+    getSetting('dayEndTime'), getSetting('soundEffects'),
+    getSetting('defaultDuration'), getSetting('intervalMinutes'),
+    getSetting('notificationsEnabled'), getSetting('telegramBotToken'),
+    getSetting('telegramChatId'), getSetting('lastBackupAt'),
+    getSetting('backupNudgeDismissedDay'),
   ]);
   activities = acts;
   sessions = sess;
   dayCutoff = parseCutoff(endTime);
   setSoundEnabled(soundPref !== false);
+  defaultDur = [15, 30, 60].includes(Number(defDur)) ? Number(defDur) : 30;
+  intervalMin = [15, 30].includes(Number(intMin)) ? Number(intMin) : 0;
+  notifyOn = notif === true && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  hasTelegram = !!((tgTok || '').trim() && (tgChat || '').trim());
+  lastBackupAt = lastBk || null;
+  nudgeDismissedDay = disDay || '';
 }
 
+let historyView = null;
+let settingsView = null;
+
 /* ---------- drawer + navigation + Android Back routing ---------- */
-const RENDER = { home: renderHome, history: renderHistory, settings: renderSettings };
+const RENDER = {
+  home: renderHome,
+  history: () => historyView?.renderHistory(),
+  settings: () => settingsView?.renderSettings(),
+};
 const curScreen = () => document.body.dataset.screen || 'home';
 
 function syncDrawerMeta() {
@@ -344,7 +370,38 @@ function renderHome() {
   $('#h-reiatsu').textContent = streak(sessions, Date.now(), dayCutoff);
   $('#h-min').textContent = fmt(total);
   $('#h-today').textContent = `${fmt(todayMinutes(sessions, Date.now(), dayCutoff))} today`;
+  const doneCount = sessions.filter(s => s.status === 'completed' || s.status === 'skipped').length;
+  const due = hasTelegram && isBackupDue(lastBackupAt, doneCount) && nudgeDismissedDay !== dayKey(Date.now(), dayCutoff);
+  $('#h-backup-nudge').hidden = !due;
+  if (due) {
+    $('#nudge-sub').textContent = lastBackupAt ? 'Over 7 days since last Telegram backup' : 'No Telegram backup sent yet';
+  }
 }
+
+$('#btn-nudge-backup').onclick = async e => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  toast('Sending backup to Telegram...');
+  try {
+    const doneCount = sessions.filter(s => s.status === 'completed' || s.status === 'skipped').length;
+    const summary = `Reiatsu ${streak(sessions, Date.now(), dayCutoff)} · ${fmt(totalMinutes(sessions))} min · ${doneCount} sessions`;
+    await sendToTelegram(summary);
+    await load();
+    renderHome();
+    toast('Backup delivered to Telegram.');
+  } catch (err) {
+    toast(err.message);
+    navigate('settings');
+  } finally {
+    b.disabled = false;
+  }
+};
+
+$('#btn-nudge-dismiss').onclick = async () => {
+  nudgeDismissedDay = dayKey(Date.now(), dayCutoff);
+  await setSetting('backupNudgeDismissedDay', nudgeDismissedDay);
+  $('#h-backup-nudge').hidden = true;
+};
 
 $('#btn-start').onclick = async () => {
   primeAudio();
@@ -433,30 +490,54 @@ function fitClock(over, text) {
 /* ---------- context + roll ---------- */
 $$('.ctx').forEach(b => { b.onclick = () => openRoll(b.dataset.ctx); });
 
-function openRoll(context) {
+function renderPinned() {
+  const pins = pinnedActivities(activities);
+  const revealed = $('#stage').dataset.state === 'revealed';
+  $('#r-pinned').hidden = revealed || pins.length === 0;
+  if (!pins.length) { $('#r-pinned-list').innerHTML = ''; return; }
+  $('#r-pinned-list').innerHTML = pins.map(a => {
+    const note = lastCommentFor(sessions, a.id);
+    return `<button type="button" class="pin-card" data-pid="${esc(a.id)}">
+      <b>${esc(a.name)}</b>
+      <span class="pin-spot">${esc(CTX[a.context].label)}</span>
+      ${note ? `<small class="pin-note">Last: ${esc(note)}</small>` : ''}
+    </button>`;
+  }).join('');
+}
+
+function resetRollStage(context) {
   rollGen++;
-  draft = { context, first: null, current: null, rerollUsed: false, planned: 30 };
+  draft = { context, first: null, current: null, rerollUsed: false, planned: defaultDur };
   busy = false;
-  const empty = candidatePool(activities, sessions, context).length === 0;
+  const empty = candidatePool(activities, sessions, context, [], dayKey(Date.now(), dayCutoff)).length === 0;
   $('#r-ctx').textContent = CTX[context].label;
   $('#r-empty').hidden = !empty;
   $('#stage').hidden = empty;
   $('#stage').dataset.state = 'sealed';
   $('#stage').classList.remove('boom');
   $('#r-controls').hidden = true;
-  setDur(30);
+  setDur(defaultDur, false);
+  renderPinned();
+}
+
+function openRoll(context) {
+  resetRollStage(context);
   navigate('roll');
 }
 
-function setDur(n) {
-  if (draft) draft.planned = n;
-  $$('[data-dur]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.dur === n)));
+function setDur(n, persist = true) {
+  defaultDur = [15, 30, 60].includes(n) ? n : 30;
+  if (draft) draft.planned = defaultDur;
+  $$('[data-dur]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.dur === defaultDur)));
+  if (curScreen() === 'timer' && !active) { lastClockKey = ''; renderClock(); }
+  if (persist) setSetting('defaultDuration', defaultDur).catch(() => {});
 }
-$$('[data-dur]').forEach(b => { b.onclick = () => setDur(+b.dataset.dur); });
+$$('[data-dur]').forEach(b => { b.onclick = () => setDur(+b.dataset.dur, true); });
 
 function updateReroll() {
   const b = $('#btn-reroll');
-  const can = !draft.rerollUsed && candidatePool(activities, sessions, draft.context, [draft.first.id]).length > 0;
+  const today = dayKey(Date.now(), dayCutoff);
+  const can = !draft.rerollUsed && candidatePool(activities, sessions, draft.context, [draft.first.id], today).length > 0;
   b.disabled = !can;
   b.textContent = draft.rerollUsed ? 'Unseal spent' : can ? 'Unseal again' : 'No other Technique';
 }
@@ -474,6 +555,7 @@ function reveal(pick) {
   t.innerHTML = splitWords(pick.name);
   $('#tech-desc').textContent = pick.description;
   setLastNote($('#r-last-comment'), pick.id);
+  $('#r-pinned').hidden = true;
   $('#stage').dataset.state = 'revealed';
   fitTech(pick.name);
   retrigger($('#stage'), 'boom');
@@ -483,9 +565,10 @@ function reveal(pick) {
 
 async function unseal(isReroll) {
   if (busy || !draft) return;
+  const today = dayKey(Date.now(), dayCutoff);
   const pick = rollActivity({
     activities, sessions, context: draft.context,
-    excludeIds: isReroll ? [draft.first.id] : [],
+    excludeIds: isReroll ? [draft.first.id] : [], today,
   });
   if (!pick) { toast('No other Technique to unseal here.'); return; }
   const gen = rollGen;
@@ -529,6 +612,24 @@ $('#btn-reroll').onclick = () => {
   $('#btn-reroll').disabled = true;
   unseal(true);
 };
+$('#btn-snooze').onclick = () => guarded(async () => {
+  if (busy || !draft?.current) return;
+  const target = draft.current;
+  const today = dayKey(Date.now(), dayCutoff);
+  await put('activities', { ...target, snoozedDay: today });
+  await load();
+  toast(`${target.name} resting today.`);
+  resetRollStage(draft.context);
+});
+$('#r-pinned-list').onclick = e => {
+  const card = e.target.closest('.pin-card[data-pid]');
+  if (!card || busy) return;
+  const act = activities.find(x => x.id === card.dataset.pid && x.enabled);
+  if (!act) return;
+  primeAudio();
+  draft = { context: act.context, first: act, current: act, rerollUsed: false, planned: defaultDur };
+  showTimer(null);
+};
 $('#btn-accept').onclick = () => { if (!busy && draft && draft.current) showTimer(null); };
 
 /* ---------- timer ---------- */
@@ -557,10 +658,19 @@ function renderClock() {
   $('#blade').style.setProperty('--p', Math.min(1, el / plan).toFixed(4));
   if (over) $('#t-status').textContent = active.status === 'paused' ? 'Paused, overtime' : 'Overtime';
   // The timer reaching zero never completes the session: it alerts and stays open.
-  if (active && active.status === 'running' && rem <= 0 && !alerted) {
-    alerted = true;
-    $('#t-alert').hidden = false;
-    alertUser();
+  if (active && active.status === 'running') {
+    const idx = nextIntervalCount(el, intervalMin);
+    if (rem <= 0 && !alerted) {
+      alerted = true;
+      lastIntervalIdx = Math.max(lastIntervalIdx, idx);
+      $('#t-alert').hidden = false;
+      alertUser();
+      if (notifyOn) notifyZero('Bankai Hour — Time', `${active.activityName} hit zero. Tap Complete or push into overtime.`);
+    } else if (intervalMin > 0 && idx > lastIntervalIdx) {
+      lastIntervalIdx = idx;
+      playIntervalBell();
+      toast(`${idx * intervalMin} min elapsed.`);
+    }
   }
 }
 const startTick = () => { stopTick(); tickId = setInterval(renderClock, 250); }; // display refresh only
@@ -575,9 +685,12 @@ function showTimer(session) {
   $('#t-name').textContent = session ? session.activityName : src.name;
   $('#t-desc').textContent = desc;
   setLastNote($('#t-last-comment'), aid);
-  const overdue = session && elapsedMs(session.segments) >= session.plannedMinutes * 60000;
+  const el = session ? elapsedMs(session.segments) : 0;
+  const overdue = session && el >= session.plannedMinutes * 60000;
   alerted = !!overdue;                // restored past zero: show the message, no fresh buzz
+  lastIntervalIdx = session ? nextIntervalCount(el, intervalMin) : 0;
   $('#t-alert').hidden = !overdue;
+  if (!session) setDur(draft.planned || defaultDur, false);
   setTs(session ? session.status : 'ready');
   navigate('timer');
   lastClockKey = '';
@@ -607,11 +720,12 @@ async function closeOut(msg) {
   toast(msg);
 }
 
-async function promptComment(initial = '', { title = 'Session comment', skipLabel = 'Cancel' } = {}) {
+async function promptComment(initial = '', { title = 'Session comment', skipLabel = 'Cancel', allowDelete = false } = {}) {
   return dialog(`<h3 class="disp">${esc(title)}</h3>
     <p>Optional note—shown in History and next time you unseal this Technique.</p>
     <label class="fld"><span>Comment</span><textarea name="comment" maxlength="200" placeholder="What clicked, where you stopped, or one takeaway...">${esc(initial)}</textarea></label>
-    <div class="dlg-row"><button class="btn ghost" data-r="cancel">${esc(skipLabel)}</button><button class="btn" data-r="save">Save</button></div>`);
+    <div class="dlg-row"><button class="btn ghost" data-r="cancel">${esc(skipLabel)}</button><button class="btn" data-r="save">Save</button></div>
+    ${allowDelete ? `<button class="dlg-del" data-r="delete">Delete session</button>` : ''}`);
 }
 
 $('#t-start').onclick = () => guarded(async () => {
@@ -621,6 +735,7 @@ $('#t-start').onclick = () => guarded(async () => {
     plannedMinutes: draft.planned, rerollUsed: draft.rerollUsed,
   });
   alerted = false;
+  lastIntervalIdx = 0;
   $('#t-alert').hidden = true;
   setTs('running');
   keepAwake(true);
@@ -637,6 +752,7 @@ $('#t-pause').onclick = () => guarded(async () => {
 $('#t-resume').onclick = () => guarded(async () => {
   primeAudio();
   active = await resumeSession(active);
+  lastIntervalIdx = nextIntervalCount(elapsedMs(active.segments), intervalMin);
   setTs('running');
   keepAwake(true);
   startTick();
@@ -647,6 +763,7 @@ $('#t-complete').onclick = () => guarded(async () => {
   stopTick();
   keepAwake(false);
   active = null;
+  playComplete();
   const { r, values } = await promptComment('', { title: 'Add a comment?', skipLabel: 'Skip' });
   const c = (values.comment || '').trim();
   if (r === 'save' && c) await put('sessions', { ...s, comment: c });
@@ -675,168 +792,20 @@ async function checkOpenSession() {
   showTimer(open);
 }
 
-/* ---------- history ---------- */
-const dayLabel = key => {
-  if (key === dayKey(Date.now(), dayCutoff)) return 'Today';
-  const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }).replace(',', '');
-};
-const timeLabel = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-function renderHistory() {
-  const done = sessions.filter(s => s.status === 'completed' || s.status === 'skipped');
-  const per = perActivity(sessions);
-  const max = Math.max(1, ...per.map(p => p.minutes));
-  $('#hist-totals').innerHTML = per.length
-    ? `<h3 class="sec disp">Last 30 days</h3>` + per.map(p =>
-        `<div class="brow"><span>${esc(p.name)}</span><b>${fmt(p.minutes)}</b><i style="--w:${(p.minutes / max).toFixed(3)}"></i></div>`).join('')
-    : '';
-  $('#hist-bar').hidden = done.length === 0;
-  $('#btn-hist-comments').setAttribute('aria-pressed', String(histCommentOnly));
-  const shown = histCommentOnly ? done.filter(s => typeof s.comment === 'string' && s.comment.trim()) : done;
-  const groups = groupByDay(shown, dayCutoff);
-  $('#hist-list').innerHTML = groups.length
-    ? groups.map(g => `<section class="day"><header><h3 class="disp">${esc(dayLabel(g.key))}</h3><span>${fmt(g.minutes)} min</span></header>
-        ${g.items.map(s => {
-          const c = typeof s.comment === 'string' ? s.comment.trim() : '';
-          return `<button type="button" class="hrow ${s.status}" data-sid="${esc(s.id)}"><time>${timeLabel(s.finishedAt || s.startedAt)}</time><span>${esc(s.activityName)}</span><b>${s.status === 'completed' ? fmt(s.activeMinutes) + ' min' : 'skipped'}</b>${c ? `<p class="hcomment">${esc(c)}</p>` : ''}</button>`;
-        }).join('')}
-      </section>`).join('')
-    : `<p class="empty-note">${done.length ? 'No commented sessions yet. Toggle Commented only off and tap any session to add one.' : 'Nothing logged yet. Press Start to unseal your first Technique.'}</p>`;
-}
-
-$('#btn-hist-comments').onclick = () => {
-  histCommentOnly = !histCommentOnly;
-  renderHistory();
-};
-
-$('#hist-list').onclick = e => guarded(async () => {
-  const row = e.target.closest('.hrow[data-sid]');
-  if (!row) return;
-  const s = sessions.find(x => x.id === row.dataset.sid);
-  if (!s) return;
-  const { r, values } = await promptComment(s.comment || '');
-  if (r !== 'save') return;
-  await put('sessions', { ...s, comment: (values.comment || '').trim() });
-  await load();
-  renderHistory();
+/* ---------- history & settings modules ---------- */
+historyView = initHistoryView({
+  $, esc, fmt, promptComment, ask, put, del, load, renderHome, syncDrawerMeta,
+  getState: () => ({ sessions, dayCutoff }),
+});
+settingsView = initSettingsView({
+  $, esc, fmt, ask, dialog, toast, put, del, load, getSetting, setSetting,
+  renderHome, syncDrawerMeta, checkOpenSession, setSoundEnabled, isSoundEnabled,
+  primeAudio, testBankaiAudio, sendToTelegram, downloadBackup, readBackupFile, restoreBackup,
+  CTX, CTX_ORDER, uuid,
+  getState: () => ({ activities, sessions, dayCutoff, intervalMin, notifyOn }),
 });
 
-/* ---------- settings ---------- */
-const actRow = a => `<div class="arow ${a.enabled ? '' : 'off'}" data-id="${esc(a.id)}">
-  <button class="sw" data-act="toggle" role="switch" aria-checked="${a.enabled}" aria-label="Enabled: ${esc(a.name)}"></button>
-  <div class="ainfo"><b>${esc(a.name)}</b><small>${esc(a.description)}</small></div>
-  <button class="mini" data-act="edit" aria-label="Edit ${esc(a.name)}">Edit</button>
-  <button class="mini del" data-act="del" aria-label="Delete ${esc(a.name)}">Delete</button></div>`;
-
-function renderActs() {
-  $('#set-acts').innerHTML = CTX_ORDER.map(k => {
-    const items = activities.filter(a => a.context === k).sort((x, y) => x.name.localeCompare(y.name));
-    return `<div class="grp"><h4>${CTX[k].label}</h4>${items.map(actRow).join('') || '<small>None yet.</small>'}</div>`;
-  }).join('');
-}
-
-async function renderBackupMeta() {
-  const last = await getSetting('lastBackupAt');
-  $('#bk-last').textContent = last ? 'Last backup: ' + new Date(last).toLocaleString() : 'No backup sent yet.';
-}
-
-async function renderSettings() {
-  $('#btn-sound').setAttribute('aria-checked', String(isSoundEnabled()));
-  $('#day-end').value = (await getSetting('dayEndTime')) || '00:00';
-  renderActs();
-  $('#tg-token').value = (await getSetting('telegramBotToken')) || '';
-  $('#tg-chat').value = (await getSetting('telegramChatId')) || '';
-  $('#bk-msg').textContent = '';
-  await renderBackupMeta();
-}
-
-$('#day-end').onchange = async e => {
-  const val = e.target.value || '00:00';
-  e.target.value = val;
-  dayCutoff = parseCutoff(val);
-  await setSetting('dayEndTime', val);
-  renderHome();
-  syncDrawerMeta();
-  toast(dayCutoff ? `Day ends at ${val}.` : 'Day ends at midnight.');
-};
-
-$('#btn-sound').onclick = async () => {
-  const next = !isSoundEnabled();
-  setSoundEnabled(next);
-  $('#btn-sound').setAttribute('aria-checked', String(next));
-  await setSetting('soundEffects', next);
-  if (next) primeAudio();
-};
-
-async function editActivity(a) {
-  const cur = a || { name: '', description: '', context: 'phone', enabled: true };
-  const { r, values } = await dialog(`<h3 class="disp">${a ? 'Edit' : 'Add'} Technique</h3>
-    <label class="fld"><span>Name</span><input name="name" required maxlength="60" value="${esc(cur.name)}"></label>
-    <label class="fld"><span>One-line description</span><input name="description" maxlength="140" value="${esc(cur.description)}"></label>
-    <label class="fld"><span>Where</span><select name="context">${CTX_ORDER.map(k => `<option value="${k}" ${k === cur.context ? 'selected' : ''}>${CTX[k].label}</option>`).join('')}</select></label>
-    <label class="chk"><input type="checkbox" name="enabled" ${cur.enabled ? 'checked' : ''}><span>Enabled</span></label>
-    <div class="dlg-row"><button class="btn ghost" data-r="cancel">Cancel</button><button class="btn" data-r="save">Save</button></div>`);
-  if (r !== 'save') return;
-  await put('activities', {
-    id: a ? a.id : uuid(), createdAt: a ? a.createdAt : new Date().toISOString(),
-    name: values.name, description: values.description, context: values.context, enabled: values.enabled,
-  });
-  await load();
-  renderActs();
-}
-
-$('#set-acts').onclick = async e => {
-  const btn = e.target.closest('[data-act]');
-  if (!btn) return;
-  const a = activities.find(x => x.id === btn.closest('.arow').dataset.id);
-  if (!a) return;
-  if (btn.dataset.act === 'toggle') { await put('activities', { ...a, enabled: !a.enabled }); }
-  else if (btn.dataset.act === 'edit') { await editActivity(a); return; }
-  else if (btn.dataset.act === 'del') {
-    if (!(await ask('Delete Technique?', `"${a.name}" will be removed. Past sessions keep its name.`, 'Delete'))) return;
-    await del('activities', a.id);
-  }
-  await load();
-  renderActs();
-};
-$('#btn-add').onclick = () => editActivity(null);
-
-const msg = (text, err = false) => { const m = $('#bk-msg'); m.textContent = text; m.classList.toggle('err', err); };
-
-$('#btn-tg-save').onclick = async () => {
-  await setSetting('telegramBotToken', $('#tg-token').value.trim());
-  await setSetting('telegramChatId', $('#tg-chat').value.trim());
-  msg('Credentials saved on this device.');
-};
-$('#btn-backup').onclick = async e => {
-  const b = e.currentTarget;
-  b.disabled = true;
-  msg('Sending to Telegram...');
-  try { await sendToTelegram(); msg('Backup delivered to Telegram.'); await renderBackupMeta(); }
-  catch (err) { msg(err.message, true); }
-  finally { b.disabled = false; }
-};
-$('#btn-download').onclick = async () => {
-  try { await downloadBackup(); msg('JSON downloaded.'); } catch (err) { msg(err.message, true); }
-};
-$('#btn-restore').onclick = () => $('#file-restore').click();
-$('#file-restore').onchange = async e => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f) return;
-  try {
-    const data = await readBackupFile(f);
-    const ok = await ask('Replace everything?',
-      `This backup holds ${data.activities.length} Techniques and ${data.sessions.length} sessions. All data on this device will be erased and replaced.`, 'Restore');
-    if (!ok) { msg('Restore cancelled.'); return; }
-    await restoreBackup(data);
-    await load();
-    await renderSettings();
-    msg('Restored from backup.');
-    await checkOpenSession();
-  } catch (err) { msg(err.message, true); }
-};
+$('#update-banner').onclick = () => location.reload();
 
 window.addEventListener('resize', () => {
   const scr = document.body.dataset.screen;
@@ -866,6 +835,12 @@ async function boot() {
   navDepth = 0;
   showScreen('home');
   await checkOpenSession();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const hadCtrl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadCtrl) $('#update-banner').hidden = false;
+    });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 }
 boot();

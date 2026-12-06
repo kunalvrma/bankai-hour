@@ -99,8 +99,28 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') acquire(); });
 }
 
-// ---- Alert: vibration + sound (in-app message is handled by ui.js) ----
+export const nextIntervalCount = (ms, intervalMin) =>
+  intervalMin > 0 && ms > 0 ? Math.floor(ms / (intervalMin * 60000)) : 0;
+
+// ---- Alert: vibration + sound + optional background notification ----
 export function alertUser() {
   try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]); } catch { /* ignore */ }
   playZeroAlert();
+}
+
+export async function notifyZero(title, body) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  try {
+    const reg = typeof navigator !== 'undefined' && navigator.serviceWorker
+      ? await navigator.serviceWorker.ready
+      : null;
+    if (reg && reg.showNotification) {
+      await reg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: 'bankai-zero', renotify: true });
+      return true;
+    }
+    new Notification(title, { body, icon: 'icons/icon-192.png', tag: 'bankai-zero' });
+    return true;
+  } catch {
+    return false;
+  }
 }

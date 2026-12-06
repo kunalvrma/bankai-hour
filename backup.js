@@ -17,14 +17,14 @@ export async function buildBackup() {
 
 const toBlob = obj => new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
 
-export async function sendToTelegram() {
+export async function sendToTelegram(summary = '') {
   const token = ((await getSetting('telegramBotToken')) || '').trim();
   const chat = ((await getSetting('telegramChatId')) || '').trim();
   if (!token || !chat) throw new Error('Save the bot token and chat ID in Settings first.');
   const payload = await buildBackup();
   const form = new FormData();
   form.append('chat_id', chat);
-  form.append('caption', 'Bankai Hour backup, ' + new Date().toLocaleString());
+  form.append('caption', 'Bankai Hour backup' + (summary ? ` · ${summary}` : '') + ', ' + new Date().toLocaleString());
   form.append('document', toBlob(payload), fileName());
   let res;
   try {
@@ -66,7 +66,13 @@ export function validateBackup(d) {
   });
   d.settings.forEach((s, i) => { if (!s || typeof s.key !== 'string') bad(`setting #${i + 1} is malformed.`); });
   return {
-    activities: d.activities.map(a => ({ description: '', createdAt: new Date().toISOString(), ...a, enabled: a.enabled !== false })),
+    activities: d.activities.map(a => ({
+      description: '', createdAt: new Date().toISOString(), ...a,
+      enabled: a.enabled !== false,
+      pinned: !!a.pinned,
+      pinnedAt: Number.isFinite(a.pinnedAt) ? a.pinnedAt : 0,
+      snoozedDay: typeof a.snoozedDay === 'string' ? a.snoozedDay : '',
+    })),
     sessions: d.sessions.map(s => ({
       activeMinutes: 0, finishedAt: null, rerollUsed: false, ...s,
       comment: typeof s.comment === 'string' ? s.comment.trim() : '',

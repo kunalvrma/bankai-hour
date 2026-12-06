@@ -20,7 +20,7 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 **Netlify:** drag the folder onto app.netlify.com/drop, or connect the repo with no build command and publish directory `.`.
 
-**Shipping an update:** edit files, then bump `CACHE` in `sw.js` (for example `bankai-hour-v6` to `v7`). The service worker serves from cache first and refreshes in the background, so a new version appears on the second launch after deploy.
+**Shipping an update:** edit files, then bump `CACHE` in `sw.js` (for example `bankai-hour-v7` to `v8`). The service worker serves from cache first, activates updates automatically, and prompts open tabs with **Update ready — tap to reload**.
 
 ## Install on Android
 
@@ -45,12 +45,14 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 ## How it behaves
 
-- **Navigation & gesture back:** Swipe right across the screen (`≥ 20px` from the left edge, or tap the top-left **☰** button) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the version badge (`v1.3.0`). Android's Back gesture closes open modals/sidebar first, steps backward through screens cleanly (cancelling unsealed reveals cleanly and stepping `Ready` timer back to `Roll`), and locks `Running`/`Paused` timers until **Complete** or **Skip**. UI chrome disables accidental browser text selection while keeping form fields selectable.
-- **Audio:** `audio.js` preloads and pre-decodes `audio/bankai.mp3` (bundled and pre-cached in `sw.js` `SHELL`) during boot so even the very first **Start** tap plays the Bankai voice clip simultaneously with synthesized Web Audio explosion/blade FX (`BANKAI`, `UNSEAL`, re-roll tick, and zero-timer alerts). Toggling **Bankai & Unseal FX** under **Settings → Audio** silences explosion and UI FX while keeping zero-timer alerts active. Replace `audio/bankai.mp3` anytime to customize the clip.
-- **Night-shift day boundary:** **Settings → Schedule → Day ends at** defaults to `00:00` (midnight). Setting an earlier/morning cutoff such as `06:00` shifts late-night sessions before that time to the previous logical day across **Home** today minutes, **Reiatsu** streaks, and **History** day groups without altering stored timestamps.
-- **Session comments & recall:** Tapping **Complete** immediately logs the session, then opens an optional 1-field comment prompt (**Skip** or **Save**). Saved comments appear inline in **History** (with a **Commented only** filter and tap-to-edit on any session row), and the latest comment for a Technique displays automatically the next time you unseal or start it.
-- **Timer:** stores timestamps, never counts ticks. Pause closes a segment, Resume opens one, elapsed = sum of segments. Closing or reloading mid-session restores it; you get a Resume or Discard prompt first. Hitting zero fires vibration, sound and an in-app message, but does **not** complete the session. Keep going and it counts overtime; tap **Complete** or **Skip** to end it. The screen wake lock is held while running, where supported.
-- **Unseal:** picks within your context, skips the last session's Technique, weights by `1 / (1 + minutes_last_14_days / 30)` (completed minutes only). One re-roll per session, never the same as the first.
+- **Navigation & gesture back:** Swipe right across the screen (`≥ 20px` from the left edge, or tap the top-left **☰** button) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the version badge (`v2.0.0`). Android's Back gesture closes open modals/sidebar first, steps backward through screens cleanly (cancelling unsealed reveals cleanly and stepping `Ready` timer back to `Roll`), and locks `Running`/`Paused` timers until **Complete** or **Skip**. UI chrome disables accidental browser text selection while keeping form fields selectable.
+- **Pinned Focus & "Rest today":** Pin up to 3 enabled Techniques in **Settings**. All pinned picks always appear below `UNSEAL` on the Roll screen (showing spot badge and last comment) for 1-tap start straight into **Timer (`Ready`)**, counting identically toward **Minutes**, **Reiatsu**, **Spirit Rank**, and 14-day roll weights. `UNSEAL` keeps its weighted anti-repeat rotation untouched; tapping **Not feeling this? Rest today** hides a pull for the current logical day (auto-resetting at **Day ends at**).
+- **Audio & Timing:** `audio.js` preloads and pre-decodes `audio/bankai.mp3` (bundled in `sw.js` `SHELL`) on boot for first-tap **Start** sync, plays `UNSEAL` / tick / completion chimes, and offers a **Test** button under **Settings → Audio**. Choose **15, 30, or 60 min** (remembered across launches), configure optional **Interval bells** (`Off`, `15 min`, `30 min`), and opt into **Zero-time notifications** (`Notification` API via `sw.js`) for background tab alerts.
+- **Night-shift day boundary:** **Settings → Schedule → Day ends at** defaults to `00:00` (midnight). Setting an earlier/morning cutoff such as `06:00` shifts late-night sessions before that time to the previous logical day across **Home** today minutes, **Reiatsu** streaks, **Last 7 days** insights, **History** day groups, and **Rest today** snooze without altering stored timestamps.
+- **History, comments & delete:** Tapping **Complete** immediately logs the session, chimes, and opens an optional 1-field comment prompt (**Skip** or **Save**). **History** displays **Last 7 days vs prev 7d** and **Completion %**, clickable **Last 30 days** skill bars to filter by Technique, a **Commented only** toggle, inline comments, and tap-to-edit/delete per row. The latest comment for a Technique surfaces automatically next time it appears on Roll/Timer.
+- **Telegram summary & overdue nudge:** Backups include a live summary caption (`Reiatsu · min · sessions`); if Telegram is configured and no backup was sent for 7+ days after logging sessions, **Home** shows a dismissible **Backup due** nudge.
+- **Timer:** stores timestamps, never counts ticks. Pause closes a segment, Resume opens one, elapsed = sum of segments. Closing or reloading mid-session restores it; you get a Resume or Discard prompt first. Hitting zero fires vibration, sound, optional notification, and an in-app message, but does **not** complete the session. Keep going and it counts overtime; tap **Complete** or **Skip** to end it. The screen wake lock is held while running, where supported.
+- **Unseal:** picks within your context, excludes today's snoozed Techniques (falling back cleanly if all are snoozed) and skips the last session's Technique, weighting by `1 / (1 + minutes_last_14_days / 30)` (completed minutes only). One re-roll per session, never the same as the first.
 - **Spirit Rank** = `floor(sqrt(totalMinutes / 30)) + 1`. **Reiatsu** = consecutive logical days (respecting **Day ends at**) with a completed session (alive until the end of a day with none; skips neither count nor break it by themselves).
 - Seed Techniques load only when the Techniques store is empty on first run. Edit them freely in Settings.
 
@@ -58,26 +60,29 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 | File | Role |
 |---|---|
-| `index.html`, `styles.css` | Shell, screens, swipe drawer, `How to use`, `About`, theme |
-| `ui.js` | Entry module: screens, swipe drawer, History API Back routing, animations |
-| `audio.js`, `audio/bankai.mp3` | Hybrid FX synthesizer + preloaded/pre-decoded Bankai voice clip |
-| `db.js` | IndexedDB wrapper (`bankaihour`) + seed data |
-| `roll.js` | Technique selection and weighting |
-| `timer.js` | Segment timing, session lifecycle, wake lock, alert |
-| `stats.js` | Minutes, Reiatsu, Spirit Rank, history grouping |
-| `backup.js` | Telegram send, JSON export, validate + restore |
-| `sw.js`, `manifest.webmanifest`, `icons/` | Offline PWA cache (`SHELL`), web manifest, icons |
+| `index.html`, `styles.css` | Shell, screens, swipe drawer, Pinned Focus UI, `How to use`, `About`, theme |
+| `ui.js` | Entry module: routing, swipe drawer, Home/nudge, Roll/Pinned, Timer, SW update prompt |
+| `history-view.js` | History weekly insights, clickable 30-day bars, filters, comment/delete modal |
+| `settings-view.js` | Audio test, schedule/interval/notifications, Pins/snooze/CRUD, Telegram/JSON backup |
+| `audio.js`, `audio/bankai.mp3` | Hybrid FX synthesizer, complete/interval chimes & pre-decoded Bankai voice clip |
+| `fonts/anton-latin-400.woff2` | Self-hosted OFL condensed display font (`Anton`) cached offline |
+| `db.js` | IndexedDB wrapper (`bankaihour` v1) + seed data |
+| `roll.js` | Technique selection, weighting, snooze & max-3 pinned helper |
+| `timer.js` | Segment timing, session lifecycle, interval count, wake lock, alert/notification |
+| `stats.js` | Minutes, Reiatsu, Spirit Rank, 7d comparison, completion stats, history grouping |
+| `backup.js` | Telegram send with summary caption, JSON export, validate + restore |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Offline PWA cache (`SHELL`), notification click handler, manifest, icons |
 | `tests.js`, `tests.html`, `package.json` | Unit-style checks (`node tests.js` and browser runner) |
 | `README.md`, `CHECKLIST.md`, `docs/` | Setup guide, Android QA checklist, design specs & plans |
 
 ## Tests
 
 ```bash
-node tests.js          # roll weighting, re-roll rules, streak, level, timer math
+node tests.js          # roll weighting, pins/snooze, shift days, streak, level, timer & backup math
 ```
 
 Or open `tests.html` through the local server. Then work through `CHECKLIST.md` on a real Android device.
 
 ## Fonts
 
-Headings use a heavy condensed stack (Bebas Neue, Anton, Oswald if installed, then Android's built-in Roboto Condensed). For the exact look everywhere, self-host Anton or Bebas Neue (both OFL) via `@font-face` in `styles.css` and add the file to `SHELL` in `sw.js`.
+Display headings, wordmark, and timer digits self-host OFL **Anton** (`fonts/anton-latin-400.woff2`) via `@font-face` in `styles.css`, pre-cached in `sw.js` `SHELL` with condensed system fallbacks (`Bebas Neue`, `Oswald`, `Roboto Condensed`).

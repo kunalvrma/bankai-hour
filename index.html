@@ -54,6 +54,10 @@
           <small id="h-today" class="dim"></small>
         </div>
       </div>
+      <div id="h-backup-nudge" class="nudge cut" hidden>
+        <button id="btn-nudge-backup" class="nudge-go"><b>Backup due</b><small id="nudge-sub">Tap to send snapshot to Telegram</small></button>
+        <button id="btn-nudge-dismiss" class="mini" aria-label="Dismiss backup reminder">Later</button>
+      </div>
     </section>
 
     <!-- Context pick -->
@@ -87,16 +91,25 @@
       </div>
       <div id="r-controls" class="r-controls" hidden>
         <div class="seg" role="group" aria-label="Duration">
+          <button data-dur="15" aria-pressed="false">15 min</button>
           <button data-dur="30" aria-pressed="true">30 min</button>
           <button data-dur="60" aria-pressed="false">60 min</button>
         </div>
         <button id="btn-reroll" class="btn ghost">Unseal again</button>
         <button id="btn-accept" class="btn">Accept</button>
+        <button id="btn-snooze" class="link-btn">Not feeling this? Rest today</button>
       </div>
       <div id="r-empty" class="empty" hidden>
         <p class="empty-note">No Techniques are enabled for this spot. Enable or add one in Settings, then come back.</p>
         <button class="btn bone" data-go="settings">Open Settings</button>
       </div>
+      <section id="r-pinned" class="pinned-box" hidden>
+        <div class="pinned-head">
+          <h3 class="disp">Pinned Focus</h3>
+          <small>One-tap start · counts normally</small>
+        </div>
+        <div id="r-pinned-list" class="pinned-list"></div>
+      </section>
     </section>
 
     <!-- Timer -->
@@ -109,6 +122,11 @@
       <div class="blade big" id="blade"><i></i></div>
       <small id="t-status" class="status">Ready</small>
       <div id="t-alert" class="alert cut" role="alert" hidden>Time. Tap Complete, or push on into overtime.</div>
+      <div id="t-dur" class="seg timer-seg" role="group" aria-label="Session length">
+        <button data-dur="15" aria-pressed="false">15 min</button>
+        <button data-dur="30" aria-pressed="true">30 min</button>
+        <button data-dur="60" aria-pressed="false">60 min</button>
+      </div>
       <div class="t-controls">
         <button id="t-start" class="btn big">Start</button>
         <button id="t-pause" class="btn bone big" hidden>Pause</button>
@@ -123,10 +141,14 @@
     <!-- History -->
     <section id="s-history" class="screen">
       <h1 class="screen-title disp"><span>History</span></h1>
+      <div id="hist-insights"></div>
       <div id="hist-totals"></div>
       <div id="hist-bar" class="hist-bar" hidden>
-        <button id="btn-hist-comments" class="pill" aria-pressed="false">Commented only</button>
-        <small class="dim">Tap a session to add/edit comment</small>
+        <div class="hist-pills">
+          <button id="btn-hist-comments" class="pill" aria-pressed="false">Commented only</button>
+          <button id="hist-active-tech" class="pill active-tech" hidden></button>
+        </div>
+        <small class="dim">Tap bar or session row</small>
       </div>
       <div id="hist-list"></div>
     </section>
@@ -138,7 +160,8 @@
       <h3 class="sec disp">Audio</h3>
       <div class="arow">
         <button id="btn-sound" class="sw" role="switch" aria-checked="true" aria-label="Bankai and Unseal sound effects"></button>
-        <div class="ainfo"><b>Bankai &amp; Unseal FX</b><small>Plays the Bankai voice clip plus synthesized blade FX. Zero-timer alert stays active.</small></div>
+        <div class="ainfo"><b>Bankai &amp; Unseal FX</b><small>Plays the Bankai voice clip plus synthesized blade/seal FX. Zero-timer alert stays active.</small></div>
+        <button id="btn-sound-test" class="mini accent">Test</button>
       </div>
 
       <h3 class="sec disp">Schedule</h3>
@@ -147,8 +170,23 @@
         <input id="day-end" type="time" value="00:00">
         <small class="dim">Defaults to 00:00 (midnight). For night shifts, setting 06:00 keeps sessions until 05:59 AM on the day you started.</small>
       </label>
+      <label class="fld">
+        <span>Interval bell (running timer)</span>
+        <select id="interval-bell">
+          <option value="0">Off</option>
+          <option value="15">Every 15 min</option>
+          <option value="30">Every 30 min</option>
+        </select>
+      </label>
+      <div class="arow">
+        <button id="btn-notify" class="sw" role="switch" aria-checked="false" aria-label="Background zero timer notifications"></button>
+        <div class="ainfo"><b>Zero-time notification</b><small>Opt-in system alert when hitting 00:00 in another tab. Deep device sleep can still pause web timers.</small></div>
+      </div>
 
-      <h3 class="sec disp">Techniques</h3>
+      <div class="sec-row">
+        <h3 class="sec disp">Techniques</h3>
+        <span id="pin-count" class="chip">Pinned 0/3</span>
+      </div>
       <div id="set-acts"></div>
       <button id="btn-add" class="btn bone">Add Technique</button>
 
@@ -179,18 +217,18 @@
         </article>
         <article class="gcard cut">
           <small class="gstep">02 / RELEASE</small>
-          <h3 class="disp">Unseal a Technique</h3>
-          <p>Tap <b>Unseal</b>. Weighted toward what you trained least in the last 14 days, skipping your last session. One re-roll per session.</p>
+          <h3 class="disp">Unseal or Pin Focus</h3>
+          <p>Tap <b>Unseal</b> for fair rotation across what you trained least in the last 14 days (skipping last session), tap <b>Rest today</b> to snooze a pull until next shift, or pin up to <b>3 Techniques</b> in Settings for 1-tap start below Unseal.</p>
         </article>
         <article class="gcard cut">
           <small class="gstep">03 / TRAIN</small>
           <h3 class="disp">Lock in on timestamps</h3>
-          <p>Choose 30 or 60 min, <b>Accept</b>, and <b>Start</b>. Elapsed time uses segment timestamps, never ticks. Zero alerts without auto-ending and counts <b>+overtime</b> until <b>Complete</b> (plus an optional comment) or <b>Skip</b>.</p>
+          <p>Choose 15, 30, or 60 min, start cleanly, and keep focus with optional <b>Interval bells</b>. Zero alerts without auto-ending and counts <b>+overtime</b> until <b>Complete</b> (plus an optional comment) or <b>Skip</b>.</p>
         </article>
         <article class="gcard cut">
           <small class="gstep">04 / NAVIGATE</small>
           <h3 class="disp">Swipe &amp; Back gesture</h3>
-          <p>Swipe right across the screen (or tap ☰) for <b>History</b>, <b>Settings</b> (audio, night-shift day boundary &amp; backups). Android Back steps back cleanly; running or paused timers stay locked until finished.</p>
+          <p>Swipe right across the screen (or tap ☰) for <b>History</b> (weekly comparison, skill filter &amp; comment/delete) and <b>Settings</b> (pins, audio test, night-shift day end &amp; Telegram backups). Android Back steps back cleanly; active timers stay locked.</p>
         </article>
       </div>
     </section>
@@ -203,8 +241,8 @@
         <p>Bankai Hour is a single-user, offline-first training launcher built to beat boredom paralysis: less friction than opening a feed, zero choice fatigue.</p>
         <p>All Techniques, session segments, and optional Telegram credentials live strictly in <b>IndexedDB</b> (<code>bankaihour</code>) on your device—no backend, no accounts, no trackers.</p>
         <div class="about-meta">
-          <span id="about-version" class="ver-tag">v1.3.0</span>
-          <small>Built-in <code>audio/bankai.mp3</code> voice clip + Web Audio FX, cached offline.</small>
+          <span id="about-version" class="ver-tag">v2.0.0</span>
+          <small>Built-in <code>audio/bankai.mp3</code>, self-hosted display font &amp; offline PWA cache.</small>
         </div>
       </div>
     </section>
@@ -226,17 +264,18 @@
         <small id="drawer-hist-meta">Training archive</small>
       </span>
     </button>
-    <button class="drawer-link" data-nav="settings"><span class="disp">Settings</span><small>Techniques, schedule, audio &amp; Telegram</small></button>
+    <button class="drawer-link" data-nav="settings"><span class="disp">Settings</span><small>Pins, schedule, audio &amp; Telegram</small></button>
     <button class="drawer-link" data-nav="howto"><span class="disp">How to use</span><small>Flow, weighting &amp; controls</small></button>
     <button class="drawer-link" data-nav="about"><span class="disp">About</span><small>Architecture &amp; privacy</small></button>
   </nav>
   <footer class="drawer-foot">
-    <span id="app-version" class="ver-tag">v1.3.0</span>
+    <span id="app-version" class="ver-tag">v2.0.0</span>
     <small>Offline-first PWA</small>
   </footer>
 </aside>
 
 <div id="modal" class="modal" hidden></div>
+<button id="update-banner" class="update-banner" hidden>Update ready — tap to reload</button>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script type="module" src="ui.js"></script>
