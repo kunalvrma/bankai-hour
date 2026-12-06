@@ -20,7 +20,7 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 **Netlify:** drag the folder onto app.netlify.com/drop, or connect the repo with no build command and publish directory `.`.
 
-**Shipping an update:** edit files, then bump `CACHE` in `sw.js` (for example `bankai-hour-v5` to `v6`). The service worker serves from cache first and refreshes in the background, so a new version appears on the second launch after deploy.
+**Shipping an update:** edit files, then bump `CACHE` in `sw.js` (for example `bankai-hour-v6` to `v7`). The service worker serves from cache first and refreshes in the background, so a new version appears on the second launch after deploy.
 
 ## Install on Android
 
@@ -45,11 +45,13 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 
 ## How it behaves
 
-- **Navigation & gesture back:** Swipe right across the screen (`≥ 20px` from the left edge, or tap the top-left **☰** button) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the version badge (`v1.2.0`). Android's Back gesture closes open modals/sidebar first, steps backward through screens cleanly (cancelling unsealed reveals cleanly and stepping `Ready` timer back to `Roll`), and locks `Running`/`Paused` timers until **Complete** or **Skip**.
+- **Navigation & gesture back:** Swipe right across the screen (`≥ 20px` from the left edge, or tap the top-left **☰** button) to open the left sidebar for **History**, **Settings**, **How to use**, **About**, and the version badge (`v1.3.0`). Android's Back gesture closes open modals/sidebar first, steps backward through screens cleanly (cancelling unsealed reveals cleanly and stepping `Ready` timer back to `Roll`), and locks `Running`/`Paused` timers until **Complete** or **Skip**. UI chrome disables accidental browser text selection while keeping form fields selectable.
 - **Audio:** `audio.js` preloads and pre-decodes `audio/bankai.mp3` (bundled and pre-cached in `sw.js` `SHELL`) during boot so even the very first **Start** tap plays the Bankai voice clip simultaneously with synthesized Web Audio explosion/blade FX (`BANKAI`, `UNSEAL`, re-roll tick, and zero-timer alerts). Toggling **Bankai & Unseal FX** under **Settings → Audio** silences explosion and UI FX while keeping zero-timer alerts active. Replace `audio/bankai.mp3` anytime to customize the clip.
+- **Night-shift day boundary:** **Settings → Schedule → Day ends at** defaults to `00:00` (midnight). Setting an earlier/morning cutoff such as `06:00` shifts late-night sessions before that time to the previous logical day across **Home** today minutes, **Reiatsu** streaks, and **History** day groups without altering stored timestamps.
+- **Session comments & recall:** Tapping **Complete** immediately logs the session, then opens an optional 1-field comment prompt (**Skip** or **Save**). Saved comments appear inline in **History** (with a **Commented only** filter and tap-to-edit on any session row), and the latest comment for a Technique displays automatically the next time you unseal or start it.
 - **Timer:** stores timestamps, never counts ticks. Pause closes a segment, Resume opens one, elapsed = sum of segments. Closing or reloading mid-session restores it; you get a Resume or Discard prompt first. Hitting zero fires vibration, sound and an in-app message, but does **not** complete the session. Keep going and it counts overtime; tap **Complete** or **Skip** to end it. The screen wake lock is held while running, where supported.
 - **Unseal:** picks within your context, skips the last session's Technique, weights by `1 / (1 + minutes_last_14_days / 30)` (completed minutes only). One re-roll per session, never the same as the first.
-- **Spirit Rank** = `floor(sqrt(totalMinutes / 30)) + 1`. **Reiatsu** = consecutive local days with a completed session (alive until the end of a day with none; skips neither count nor break it by themselves).
+- **Spirit Rank** = `floor(sqrt(totalMinutes / 30)) + 1`. **Reiatsu** = consecutive logical days (respecting **Day ends at**) with a completed session (alive until the end of a day with none; skips neither count nor break it by themselves).
 - Seed Techniques load only when the Techniques store is empty on first run. Edit them freely in Settings.
 
 ## Files

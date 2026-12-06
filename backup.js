@@ -67,7 +67,10 @@ export function validateBackup(d) {
   d.settings.forEach((s, i) => { if (!s || typeof s.key !== 'string') bad(`setting #${i + 1} is malformed.`); });
   return {
     activities: d.activities.map(a => ({ description: '', createdAt: new Date().toISOString(), ...a, enabled: a.enabled !== false })),
-    sessions: d.sessions.map(s => ({ activeMinutes: 0, finishedAt: null, rerollUsed: false, ...s })),
+    sessions: d.sessions.map(s => ({
+      activeMinutes: 0, finishedAt: null, rerollUsed: false, ...s,
+      comment: typeof s.comment === 'string' ? s.comment.trim() : '',
+    })),
     settings: d.settings,
   };
 }

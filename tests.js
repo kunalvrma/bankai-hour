@@ -1,8 +1,12 @@
 // tests.js — unit-style checks for roll weighting, streak, level and timer math.
 // Node:    node tests.js          Browser: open tests.html via a local server
 import { weightFor, recentMinutes, candidatePool, rollActivity } from './roll.js';
-import { streak, levelInfo, totalMinutes, todayMinutes } from './stats.js';
+import {
+  streak, levelInfo, totalMinutes, todayMinutes, dayKey, groupByDay,
+  parseCutoff, lastCommentFor,
+} from './stats.js';
 import { elapsedMs, toMinutes, formatClock } from './timer.js';
+import { validateBackup } from './backup.js';
 
 const at = (daysAgo, hour = 12) => {
   const d = new Date();
@@ -108,6 +112,58 @@ export function run() {
   });
   check('active minutes round to one decimal', () => toMinutes(150000) === 2.5 && toMinutes(1800000) === 30 && toMinutes(91000) === 1.5);
   check('clock formatting', () => formatClock(0) === '00:00' && formatClock(1799) === '29:59' && formatClock(3600) === '60:00');
+
+  // --- night-shift day cutoff ---
+  check('parseCutoff parses HH:MM cleanly and defaults invalid values to 0', () =>
+    parseCutoff('00:00') === 0 && parseCutoff('06:00') === 360 && parseCutoff('04:30') === 270 &&
+    parseCutoff('') === 0 && parseCutoff(null) === 0 && parseCutoff('25:99') === 0);
+
+  check('dayKey shifts early-morning timestamps to previous day when cutoff is set', () => {
+    const early = new Date(2026, 11, 7, 2, 30).getTime();
+    const after = new Date(2026, 11, 7, 6, 0).getTime();
+    return dayKey(early, 360) === '2026-12-06' && dayKey(after, 360) === '2026-12-07' && dayKey(early, 0) === '2026-12-07';
+  });
+
+  check('night-shift cutoff groups todayMinutes, streak, and history by logical shift day', () => {
+    const tShift1 = new Date(2026, 11, 6, 4, 0).toISOString();   // Dec 5 shift (before 06:00)
+    const tShift2a = new Date(2026, 11, 6, 23, 0).toISOString(); // Dec 6 shift
+    const tShift2b = new Date(2026, 11, 7, 2, 30).toISOString(); // Dec 6 shift (before 06:00)
+    const now = new Date(2026, 11, 7, 3, 0).getTime();           // Dec 6 shift is still "today"
+    const s = [
+      { id: '1', activityId: 'a', activityName: 'A', status: 'completed', activeMinutes: 20, segments: [], startedAt: tShift1, finishedAt: tShift1 },
+      { id: '2', activityId: 'a', activityName: 'A', status: 'completed', activeMinutes: 15, segments: [], startedAt: tShift2a, finishedAt: tShift2a },
+      { id: '3', activityId: 'b', activityName: 'B', status: 'completed', activeMinutes: 30, segments: [], startedAt: tShift2b, finishedAt: tShift2b },
+    ];
+    const groups = groupByDay(s, 360);
+    return todayMinutes(s, now, 360) === 45 &&
+      streak(s, now, 360) === 2 &&
+      groups.length === 2 && groups[0].key === '2026-12-06' && groups[0].minutes === 45 &&
+      groups[1].key === '2026-12-05' && groups[1].minutes === 20;
+  });
+
+  // --- session comments + backup ---
+  check('lastCommentFor picks newest non-empty comment for activity', () => {
+    const list = [
+      { activityId: 'a', status: 'completed', startedAt: at(3), finishedAt: at(3), comment: 'older note' },
+      { activityId: 'a', status: 'completed', startedAt: at(1), finishedAt: at(1), comment: '   ' },
+      { activityId: 'b', status: 'completed', startedAt: at(0), finishedAt: at(0), comment: 'other activity' },
+      { activityId: 'a', status: 'completed', startedAt: at(2), finishedAt: at(2), comment: '  newest note  ' },
+    ];
+    return lastCommentFor(list, 'a') === 'newest note' && lastCommentFor(list, 'missing') === '';
+  });
+
+  check('validateBackup preserves comments and handles legacy sessions without comments', () => {
+    const parsed = validateBackup({
+      app: 'bankaihour', schema: 1,
+      activities: [{ id: 'a1', name: 'Test', context: 'room' }],
+      sessions: [
+        { id: 's1', status: 'completed', segments: [{ start: 10, end: 20 }] },
+        { id: 's2', status: 'completed', segments: [{ start: 30, end: 40 }], comment: 'felt good' },
+      ],
+      settings: [{ key: 'dayEndTime', value: '06:00' }],
+    });
+    return parsed.sessions[0].comment === '' && parsed.sessions[1].comment === 'felt good' && parsed.settings[0].value === '06:00';
+  });
 
   return results;
 }

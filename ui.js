@@ -10,10 +10,13 @@ import {
   preloadBankaiAudio, primeAudio, setSoundEnabled, isSoundEnabled,
   playBankai, playUnseal, playTick,
 } from './audio.js';
-import { totalMinutes, todayMinutes, streak, levelInfo, groupByDay, perActivity, dayKey } from './stats.js';
+import {
+  totalMinutes, todayMinutes, streak, levelInfo, groupByDay, perActivity, dayKey,
+  parseCutoff, lastCommentFor,
+} from './stats.js';
 import { sendToTelegram, downloadBackup, readBackupFile, restoreBackup } from './backup.js';
 
-const APP_VERSION = 'v1.2.0';
+const APP_VERSION = 'v1.3.0';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -68,12 +71,20 @@ let rollGen = 0;
 let lastClockKey = '';
 let navDepth = 0;
 let drawerOpen = false;
-let ignoreNextPop = false;
+let ignorePops = 0;
 let modalClose = null;
 let recoveryOpen = false;
+let dayCutoff = 0;
+let histCommentOnly = false;
 
 async function load() {
-  [activities, sessions] = await Promise.all([getAll('activities'), getAll('sessions')]);
+  const [acts, sess, endTime, soundPref] = await Promise.all([
+    getAll('activities'), getAll('sessions'), getSetting('dayEndTime'), getSetting('soundEffects'),
+  ]);
+  activities = acts;
+  sessions = sess;
+  dayCutoff = parseCutoff(endTime);
+  setSoundEnabled(soundPref !== false);
 }
 
 /* ---------- drawer + navigation + Android Back routing ---------- */
@@ -117,7 +128,7 @@ function closeDrawer(viaPop = false) {
   if (!drawerOpen) return;
   setDrawerDOM(false);
   if (!viaPop && history.state?.overlay === 'drawer') {
-    ignoreNextPop = true;
+    ignorePops++;
     navDepth = Math.max(0, navDepth - 1);
     history.back();
   }
@@ -146,7 +157,7 @@ function navigate(name) {
 function goHome() {
   setDrawerDOM(false);
   if (navDepth > 0) {
-    ignoreNextPop = true;
+    ignorePops++;
     const steps = navDepth;
     navDepth = 0;
     history.go(-steps);
@@ -180,8 +191,8 @@ $('#btn-menu').onclick = openDrawer;
 $('#drawer-backdrop').onclick = () => closeDrawer();
 
 window.addEventListener('popstate', e => {
-  if (ignoreNextPop) {
-    ignoreNextPop = false;
+  if (ignorePops > 0) {
+    ignorePops--;
     navDepth = e.state?.depth ?? navDepth;
     return;
   }
@@ -270,9 +281,19 @@ function dialog(html, { backCancel = true } = {}) {
       m.innerHTML = '';
       m.onclick = null;
       if (!viaPop && backCancel && history.state?.overlay === 'modal') {
-        ignoreNextPop = true;
+        ignorePops++;
         navDepth = Math.max(0, navDepth - 1);
+        let settled = false;
+        const donePop = () => {
+          if (settled) return;
+          settled = true;
+          window.removeEventListener('popstate', donePop);
+          resolve({ r, values });
+        };
+        window.addEventListener('popstate', donePop, { once: true });
         history.back();
+        setTimeout(donePop, 60);
+        return;
       }
       resolve({ r, values });
     };
@@ -320,9 +341,9 @@ function renderHome() {
   $('#h-rank-big').textContent = lv.level;
   $('#h-blade').style.setProperty('--p', lv.pct.toFixed(3));
   $('#h-next').textContent = `${Math.round(lv.pct * 100)}% to Spirit Rank ${lv.level + 1}`;
-  $('#h-reiatsu').textContent = streak(sessions);
+  $('#h-reiatsu').textContent = streak(sessions, Date.now(), dayCutoff);
   $('#h-min').textContent = fmt(total);
-  $('#h-today').textContent = `${fmt(todayMinutes(sessions))} today`;
+  $('#h-today').textContent = `${fmt(todayMinutes(sessions, Date.now(), dayCutoff))} today`;
 }
 
 $('#btn-start').onclick = async () => {
@@ -440,12 +461,19 @@ function updateReroll() {
   b.textContent = draft.rerollUsed ? 'Unseal spent' : can ? 'Unseal again' : 'No other Technique';
 }
 
+function setLastNote(el, activityId) {
+  const note = lastCommentFor(sessions, activityId);
+  el.hidden = !note;
+  el.innerHTML = note ? `<b>Last comment:</b> ${esc(note)}` : '';
+}
+
 function reveal(pick) {
   draft.current = pick;
   if (!draft.first) draft.first = pick;
   const t = $('#tech');
   t.innerHTML = splitWords(pick.name);
   $('#tech-desc').textContent = pick.description;
+  setLastNote($('#r-last-comment'), pick.id);
   $('#stage').dataset.state = 'revealed';
   fitTech(pick.name);
   retrigger($('#stage'), 'boom');
@@ -542,9 +570,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ac
 function showTimer(session) {
   active = session;
   const src = session || draft.current;
+  const aid = session ? session.activityId : src.id;
   const desc = session ? (activities.find(a => a.id === session.activityId) || {}).description || '' : draft.current.description;
   $('#t-name').textContent = session ? session.activityName : src.name;
   $('#t-desc').textContent = desc;
+  setLastNote($('#t-last-comment'), aid);
   const overdue = session && elapsedMs(session.segments) >= session.plannedMinutes * 60000;
   alerted = !!overdue;                // restored past zero: show the message, no fresh buzz
   $('#t-alert').hidden = !overdue;
@@ -567,7 +597,7 @@ async function closeOut(msg) {
   active = null;
   draft = null;
   if (navDepth > 0) {
-    ignoreNextPop = true;
+    ignorePops++;
     const steps = navDepth;
     navDepth = 0;
     history.go(-steps);
@@ -575,6 +605,13 @@ async function closeOut(msg) {
   await load();
   showScreen('home');
   toast(msg);
+}
+
+async function promptComment(initial = '', { title = 'Session comment', skipLabel = 'Cancel' } = {}) {
+  return dialog(`<h3 class="disp">${esc(title)}</h3>
+    <p>Optional note—shown in History and next time you unseal this Technique.</p>
+    <label class="fld"><span>Comment</span><textarea name="comment" maxlength="200" placeholder="What clicked, where you stopped, or one takeaway...">${esc(initial)}</textarea></label>
+    <div class="dlg-row"><button class="btn ghost" data-r="cancel">${esc(skipLabel)}</button><button class="btn" data-r="save">Save</button></div>`);
 }
 
 $('#t-start').onclick = () => guarded(async () => {
@@ -607,6 +644,12 @@ $('#t-resume').onclick = () => guarded(async () => {
 });
 $('#t-complete').onclick = () => guarded(async () => {
   const s = await finishSession(active, 'completed');
+  stopTick();
+  keepAwake(false);
+  active = null;
+  const { r, values } = await promptComment('', { title: 'Add a comment?', skipLabel: 'Skip' });
+  const c = (values.comment || '').trim();
+  if (r === 'save' && c) await put('sessions', { ...s, comment: c });
   await closeOut(`Sealed. ${fmt(s.activeMinutes)} min logged.`);
 });
 $('#t-skip').onclick = () => guarded(async () => {
@@ -633,8 +676,11 @@ async function checkOpenSession() {
 }
 
 /* ---------- history ---------- */
-const dayLabel = (key, ms) => key === dayKey(Date.now()) ? 'Today'
-  : new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }).replace(',', '');
+const dayLabel = key => {
+  if (key === dayKey(Date.now(), dayCutoff)) return 'Today';
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }).replace(',', '');
+};
 const timeLabel = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function renderHistory() {
@@ -645,13 +691,36 @@ function renderHistory() {
     ? `<h3 class="sec disp">Last 30 days</h3>` + per.map(p =>
         `<div class="brow"><span>${esc(p.name)}</span><b>${fmt(p.minutes)}</b><i style="--w:${(p.minutes / max).toFixed(3)}"></i></div>`).join('')
     : '';
-  const groups = groupByDay(done);
+  $('#hist-bar').hidden = done.length === 0;
+  $('#btn-hist-comments').setAttribute('aria-pressed', String(histCommentOnly));
+  const shown = histCommentOnly ? done.filter(s => typeof s.comment === 'string' && s.comment.trim()) : done;
+  const groups = groupByDay(shown, dayCutoff);
   $('#hist-list').innerHTML = groups.length
-    ? groups.map(g => `<section class="day"><header><h3 class="disp">${esc(dayLabel(g.key, g.date))}</h3><span>${fmt(g.minutes)} min</span></header>
-        ${g.items.map(s => `<div class="hrow ${s.status}"><time>${timeLabel(s.finishedAt || s.startedAt)}</time><span>${esc(s.activityName)}</span><b>${s.status === 'completed' ? fmt(s.activeMinutes) + ' min' : 'skipped'}</b></div>`).join('')}
+    ? groups.map(g => `<section class="day"><header><h3 class="disp">${esc(dayLabel(g.key))}</h3><span>${fmt(g.minutes)} min</span></header>
+        ${g.items.map(s => {
+          const c = typeof s.comment === 'string' ? s.comment.trim() : '';
+          return `<button type="button" class="hrow ${s.status}" data-sid="${esc(s.id)}"><time>${timeLabel(s.finishedAt || s.startedAt)}</time><span>${esc(s.activityName)}</span><b>${s.status === 'completed' ? fmt(s.activeMinutes) + ' min' : 'skipped'}</b>${c ? `<p class="hcomment">${esc(c)}</p>` : ''}</button>`;
+        }).join('')}
       </section>`).join('')
-    : `<p class="empty-note">Nothing logged yet. Press Start to unseal your first Technique.</p>`;
+    : `<p class="empty-note">${done.length ? 'No commented sessions yet. Toggle Commented only off and tap any session to add one.' : 'Nothing logged yet. Press Start to unseal your first Technique.'}</p>`;
 }
+
+$('#btn-hist-comments').onclick = () => {
+  histCommentOnly = !histCommentOnly;
+  renderHistory();
+};
+
+$('#hist-list').onclick = e => guarded(async () => {
+  const row = e.target.closest('.hrow[data-sid]');
+  if (!row) return;
+  const s = sessions.find(x => x.id === row.dataset.sid);
+  if (!s) return;
+  const { r, values } = await promptComment(s.comment || '');
+  if (r !== 'save') return;
+  await put('sessions', { ...s, comment: (values.comment || '').trim() });
+  await load();
+  renderHistory();
+});
 
 /* ---------- settings ---------- */
 const actRow = a => `<div class="arow ${a.enabled ? '' : 'off'}" data-id="${esc(a.id)}">
@@ -674,12 +743,23 @@ async function renderBackupMeta() {
 
 async function renderSettings() {
   $('#btn-sound').setAttribute('aria-checked', String(isSoundEnabled()));
+  $('#day-end').value = (await getSetting('dayEndTime')) || '00:00';
   renderActs();
   $('#tg-token').value = (await getSetting('telegramBotToken')) || '';
   $('#tg-chat').value = (await getSetting('telegramChatId')) || '';
   $('#bk-msg').textContent = '';
   await renderBackupMeta();
 }
+
+$('#day-end').onchange = async e => {
+  const val = e.target.value || '00:00';
+  e.target.value = val;
+  dayCutoff = parseCutoff(val);
+  await setSetting('dayEndTime', val);
+  renderHome();
+  syncDrawerMeta();
+  toast(dayCutoff ? `Day ends at ${val}.` : 'Day ends at midnight.');
+};
 
 $('#btn-sound').onclick = async () => {
   const next = !isSoundEnabled();
@@ -774,8 +854,6 @@ async function boot() {
     await openDB();
     await seedIfEmpty();
     await load();
-    const soundPref = await getSetting('soundEffects');
-    setSoundEnabled(soundPref !== false);
   } catch (e) {
     $('#app').innerHTML = `<p class="empty-note">Storage is unavailable: ${esc(e.message)}. Bankai Hour needs IndexedDB, so it will not run in private browsing.</p>`;
     return;

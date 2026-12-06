@@ -5,7 +5,8 @@
 - [ ] Airplane mode, force-close, reopen: the app loads, plays `audio/bankai.mp3` + explosion FX, and runs offline.
 
 **Navigation, sidebar & audio**
-- [ ] Swipe right across the screen (`>= 20px` from left edge, or tap **☰**) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and `v1.2.0`; swipe left, tap outside, or press Back closes it without breaking left-edge Android Back.
+- [ ] Swipe right across the screen (`>= 20px` from left edge, or tap **☰**) opens the left sidebar with **History** emphasized, **Settings**, **How to use**, **About**, and `v1.3.0`; swipe left, tap outside, or press Back closes it without breaking left-edge Android Back.
+- [ ] Tapping/holding normal non-input labels and cards does not trigger Android Chrome text selection highlights.
 - [ ] Android Back gesture closes the sidebar/modal first, returns cleanly across `Context`, `Roll`, `History`, `Settings`, `How to use`, `About`, and `Timer (Ready)`, and locks active `Running`/`Paused` timers with `"Tap Complete or Skip to finish."`.
 - [ ] Very first **Start** tap plays `audio/bankai.mp3` simultaneously with the synthesized explosion and flash; muting **Bankai & Unseal FX** under **Settings → Audio** silences explosion/UI FX while keeping zero-timer alerts active.
 
@@ -31,12 +32,15 @@
 - [ ] Disable all Techniques in one context: Unseal shows the empty message and a Settings link.
 - [ ] Do the same Technique several times: it shows up less often than untouched ones.
 
-**History**
-- [ ] Sessions grouped by day with minutes per day; skipped entries are struck through.
+**History & Comments**
+- [ ] Completing a session opens the optional comment modal (minutes frozen); tapping **Skip** or **Save** logs cleanly and unwinds to Home.
+- [ ] Sessions grouped by logical day (matching **Day ends at** in Settings) with minutes per day; skipped entries are struck through.
+- [ ] Tapping any row in History lets you add or edit its comment; toggling **Commented only** filters to commented sessions; the latest comment surfaces on Roll/Timer when that Technique returns.
 - [ ] Last 30 days shows per-Technique bars.
 
 **Settings and backup**
 - [ ] Add, edit (change context), toggle, delete a Technique; deleted names remain in History.
+- [ ] Changing **Settings → Schedule → Day ends at** (e.g. `06:00`) persists across reloads and groups after-midnight sessions under the shift day you started.
 - [ ] Save Telegram token and numeric Chat ID, then **Backup**: success message and `.json` file arrives in your bot DM or channel.
 - [ ] Backup with wrong token: a clear error, no crash. Offline: a clear network error.
 - [ ] Download JSON saves a file; Restore with it asks for confirmation and then replaces the data.
