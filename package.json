@@ -2,5 +2,9 @@
   "name": "bankai-hour",
   "private": true,
   "type": "module",
-  "description": "Unleash your final form, one hour at a time. (No build step; this file only lets `node tests.js` treat .js as ES modules.)"
+  "description": "Unleash your final form, one hour at a time. (No build step; lets Node run ES module checks cleanly.)",
+  "scripts": {
+    "test": "node tests.js",
+    "check": "node --check ui.js history-view.js settings-view.js audio.js backup.js db.js roll.js stats.js timer.js sw.js tests.js"
+  }
 }

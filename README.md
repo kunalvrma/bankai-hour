@@ -72,13 +72,14 @@ Open `http://localhost:8080`. To test on your phone, use your computer's LAN IP 
 | `stats.js` | Minutes, Reiatsu, Spirit Rank, 7d comparison, completion stats, history grouping |
 | `backup.js` | Telegram send with summary caption, JSON export, validate + restore |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline PWA cache (`SHELL`), notification click handler, manifest, icons |
-| `tests.js`, `tests.html`, `package.json` | Unit-style checks (`node tests.js` and browser runner) |
-| `README.md`, `CHECKLIST.md`, `docs/` | Setup guide, Android QA checklist, design specs & plans |
+| `tests.js`, `tests.html`, `package.json` | Unit-style checks (`npm test` / `node tests.js` and browser runner) |
+| `AGENTS.md`, `README.md`, `CHECKLIST.md`, `docs/` | Developer/agent invariants, setup guide, Android QA checklist, specs & plans |
 
 ## Tests
 
 ```bash
-node tests.js          # roll weighting, pins/snooze, shift days, streak, level, timer & backup math
+npm test               # or: node tests.js (roll weighting, pins/snooze, shift days, streak, level, timer & backup math)
+npm run check          # syntax-checks every *.js file
 ```
 
 Or open `tests.html` through the local server. Then work through `CHECKLIST.md` on a real Android device.
